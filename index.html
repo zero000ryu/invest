@@ -3,32 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>美股篩選</title>
+<title>美股篩選投資</title>
 <meta name="description" content="篩選美股與 ETF：價值股、高股息、成長股、品質股與 ETF，依本益比、殖利率、營收成長、ROE 等條件篩選、評分與排序。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <style>
 :root{
-  --paper:#eef1ee; --panel:#fbfcfa; --ink:#1c2a2b; --muted:#5d6b6a; --line:#d5dcd8;
-  --accent:#2c6a5d; --accent-ink:#ffffff; --accent-soft:#dcebe5; --warn:#c8701e; --warn-soft:#f6e6d4;
-  --up:#1f7a4f; --down:#b8402f; --row-hover:#f2f5f2; --star:#c8901e;
-  --shadow:0 8px 30px rgba(20,40,36,.14);
+  --paper:#f3f6f5; --panel:#ffffff; --panel-2:#f6f8f7; --ink:#13201e; --muted:#5d6c69; --line:#e2e8e5; --line-2:#cfd8d4;
+  --accent:#12795f; --accent-ink:#ffffff; --accent-soft:#e1f2ec; --warn:#b5651b; --warn-soft:#fbeedf;
+  --red:#d33a2f; --green:#14915a; --red-soft:#fde9e7; --green-soft:#e1f4e9;
+  --good:var(--green); --bad:var(--red); --gain:var(--red); --loss:var(--green); --gain-soft:var(--red-soft); --loss-soft:var(--green-soft);
+  --row-hover:#f4f8f6; --star:#d4952a;
+  --shadow:0 16px 48px rgba(14,38,32,.16); --shadow-sm:0 1px 2px rgba(14,38,32,.05),0 2px 8px rgba(14,38,32,.04);
+  --glow:radial-gradient(900px 360px at 0% -10%, rgba(18,121,95,.10), transparent 70%), radial-gradient(700px 300px at 100% -10%, rgba(60,110,200,.07), transparent 70%);
   --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
   --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --paper:#111718; --panel:#182122; --ink:#e3ebe8; --muted:#97a6a3; --line:#2a3637;
-    --accent:#79c2ac; --accent-ink:#0e1a17; --accent-soft:#1f3430; --warn:#f0a04f; --warn-soft:#3a2c1c;
-    --up:#6fcf97; --down:#ef7f6b; --row-hover:#1d2829; --star:#e8b64f;
-    --shadow:0 8px 30px rgba(0,0,0,.45); color-scheme:dark;
+    --paper:#0b1110; --panel:#131b19; --panel-2:#18221f; --ink:#e5eeea; --muted:#93a39f; --line:#222e2b; --line-2:#2f3d39;
+    --accent:#5ccfa9; --accent-ink:#06231b; --accent-soft:#15322a; --warn:#f0a04f; --warn-soft:#3a2c1c;
+    --red:#ff6f64; --green:#3fd08a; --red-soft:#3b1d1b; --green-soft:#12301f;
+    --row-hover:#17211f; --star:#f0c050;
+    --shadow:0 16px 48px rgba(0,0,0,.55); --shadow-sm:0 1px 2px rgba(0,0,0,.35);
+    --glow:radial-gradient(900px 360px at 0% -10%, rgba(92,207,169,.10), transparent 70%), radial-gradient(700px 300px at 100% -10%, rgba(110,150,255,.08), transparent 70%);
+    color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --paper:#111718; --panel:#182122; --ink:#e3ebe8; --muted:#97a6a3; --line:#2a3637;
-  --accent:#79c2ac; --accent-ink:#0e1a17; --accent-soft:#1f3430; --warn:#f0a04f; --warn-soft:#3a2c1c;
-  --up:#6fcf97; --down:#ef7f6b; --row-hover:#1d2829; --star:#e8b64f;
-  --shadow:0 8px 30px rgba(0,0,0,.45); color-scheme:dark;
+  --paper:#0b1110; --panel:#131b19; --panel-2:#18221f; --ink:#e5eeea; --muted:#93a39f; --line:#222e2b; --line-2:#2f3d39;
+  --accent:#5ccfa9; --accent-ink:#06231b; --accent-soft:#15322a; --warn:#f0a04f; --warn-soft:#3a2c1c;
+  --red:#ff6f64; --green:#3fd08a; --red-soft:#3b1d1b; --green-soft:#12301f;
+  --row-hover:#17211f; --star:#f0c050;
+  --shadow:0 16px 48px rgba(0,0,0,.55); --shadow-sm:0 1px 2px rgba(0,0,0,.35);
+  --glow:radial-gradient(900px 360px at 0% -10%, rgba(92,207,169,.10), transparent 70%), radial-gradient(700px 300px at 100% -10%, rgba(110,150,255,.08), transparent 70%);
+  color-scheme:dark;
 }
+/* 美股慣例：綠漲紅跌（預設為台灣慣例紅漲綠跌） */
+:root[data-updown="us"]{ --gain:var(--green); --loss:var(--red); --gain-soft:var(--green-soft); --loss-soft:var(--red-soft) }
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5;
@@ -106,7 +117,7 @@ td.star,th.star{width:34px;padding-inline:4px 0;text-align:center}
 .starbtn{border:0;background:transparent;width:30px;height:30px;border-radius:6px;color:var(--muted);font-size:17px;line-height:1}
 .starbtn[aria-pressed="true"]{color:var(--star)}
 .starbtn:hover{background:var(--line)}
-.up{color:var(--up)} .down{color:var(--down)} .na{color:var(--muted);opacity:.6}
+.up{color:var(--gain)} .down{color:var(--loss)} .na{color:var(--muted);opacity:.6}
 .score{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end}
 .bar{width:44px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent)}
@@ -197,7 +208,7 @@ dialog::backdrop{background:rgba(10,20,18,.45)}
 
 .risk{display:inline-flex;gap:6px;align-items:center;justify-content:flex-end}
 .lvl{font-family:var(--f-body);font-size:11px;border:1px solid currentColor;border-radius:999px;padding:0 7px;white-space:nowrap}
-.lvl.l{color:var(--up)} .lvl.m{color:var(--warn)} .lvl.h{color:var(--down)}
+.lvl.l{color:var(--good)} .lvl.m{color:var(--warn)} .lvl.h{color:var(--bad)}
 #tbl tr.hit td{background:var(--warn-soft)}
 .watchbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .watchbar input{flex:1 1 260px;text-transform:uppercase}
@@ -212,7 +223,7 @@ dialog::backdrop{background:rgba(10,20,18,.45)}
 .news a:hover{text-decoration:underline}
 .news .meta{font-size:12px;color:var(--muted);margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .sent{font-size:11px;border:1px solid currentColor;border-radius:999px;padding:0 6px;text-align:center;white-space:nowrap;margin-top:2px}
-.sent.n{color:var(--down)} .sent.p{color:var(--up)} .sent.z{color:var(--muted)}
+.sent.n{color:var(--bad)} .sent.p{color:var(--good)} .sent.z{color:var(--muted)}
 .cat{font-size:11px;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:0 5px}
 .symchip{font-family:var(--f-mono);font-size:12px;font-weight:500;color:var(--ink);border:0;background:var(--accent-soft);border-radius:4px;padding:0 5px;cursor:pointer}
 .riskbox{display:flex;gap:16px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
@@ -243,7 +254,7 @@ textarea{border:1px solid var(--line);background:var(--paper);border-radius:8px;
 .ptbl input.mp{width:90px;min-height:28px;padding:2px 6px;font-family:var(--f-mono);font-size:13px;text-align:right;border-color:var(--warn)}
 .wbar{display:inline-block;width:40px;height:6px;border-radius:3px;background:var(--line);vertical-align:middle;margin-left:6px;overflow:hidden}
 .wbar i{display:block;height:100%;background:var(--accent)}
-.side-b{color:var(--up)} .side-s{color:var(--down)}
+.side-b{color:var(--gain)} .side-s{color:var(--loss)}
 @media (max-width:900px){ .pf-form{grid-template-columns:repeat(4,minmax(0,1fr))} .pf-form .note-f{grid-column:span 3} }
 @media (max-width:720px){ .pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:520px){ .pf-form{grid-template-columns:repeat(2,minmax(0,1fr))} .pf-form .note-f{grid-column:span 2} }
@@ -256,14 +267,96 @@ textarea{border:1px solid var(--line);background:var(--paper);border-radius:8px;
   td.sym{min-width:130px}
   td.sym .nm{max-width:150px}
 }
+/* ===== 視覺精修 ===== */
+body{background:var(--paper);background-image:var(--glow);background-repeat:no-repeat;-webkit-font-smoothing:antialiased}
+header.top{position:sticky;top:0;z-index:30;margin:0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:12px max(16px,env(safe-area-inset-left,0px));
+  background:color-mix(in srgb,var(--paper) 82%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);
+  border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);margin-bottom:12px}
+.brand{align-items:center}
+.logo{width:34px;height:34px;border-radius:10px;flex:none;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#3b6fd8));box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 35%,transparent)}
+.logo svg{width:20px;height:20px}
+.brand h1{font-size:19px;letter-spacing:.04em}
+.brand .titles{display:flex;flex-direction:column;line-height:1.25}
+.brand .asof{font-size:11.5px}
+.btn{border-radius:10px;box-shadow:var(--shadow-sm);transition:border-color .15s,background .15s,transform .1s}
+.btn:active{transform:translateY(1px)}
+.btn.ghost{box-shadow:none}
+.iconbtn{width:38px;justify-content:center;padding:0;font-size:13px;font-weight:500}
+.seg{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg button{background:transparent;border:0!important;border-radius:9px;color:var(--muted);transition:background .15s,color .15s}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);font-weight:500;box-shadow:var(--shadow-sm)}
+#viewSeg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+#viewSeg button{padding:7px 14px}
+
+.mkt{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px;scrollbar-width:none}
+.mkt::-webkit-scrollbar{display:none}
+.mchip{flex:none;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:7px 12px;box-shadow:var(--shadow-sm);cursor:pointer;text-align:left}
+.mchip:hover{border-color:var(--line-2)}
+.mchip .s{font-family:var(--f-mono);font-weight:500;font-size:13px}
+.mchip .n{font-size:11px;color:var(--muted);display:block;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mchip .p{font-family:var(--f-mono);font-size:13px;text-align:right}
+.mchip.breadth{cursor:default}
+.bbar{display:flex;width:90px;height:6px;border-radius:3px;overflow:hidden;background:var(--line);margin-top:4px}
+.bbar i{display:block;height:100%}
+.pill{display:inline-block;font-family:var(--f-mono);font-size:12px;border-radius:6px;padding:1px 7px;font-variant-numeric:tabular-nums}
+.pill.up{background:var(--gain-soft)} .pill.down{background:var(--loss-soft)} .pill.flat{background:var(--panel-2);color:var(--muted)}
+
+.presets{gap:8px;padding:2px 2px 6px;margin-bottom:12px}
+.preset{position:relative;border-radius:12px;padding:10px 14px 10px 16px;min-width:128px;box-shadow:var(--shadow-sm);transition:border-color .15s,background .15s,transform .15s}
+.preset::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--pc,var(--accent));opacity:.75}
+.preset:hover{transform:translateY(-1px)}
+.preset[aria-pressed="true"]{background:linear-gradient(180deg,var(--accent-soft),var(--panel));border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent),var(--shadow-sm)}
+.preset[data-g="etf"]{--pc:#3b6fd8} .preset[data-g="opt"]{--pc:#8b5cf6} .preset[data-g="watch"]{--pc:var(--star)} .preset[data-g="all"]{--pc:var(--muted)}
+
+.stats{gap:12px;margin-bottom:12px}
+.stat{border-radius:14px;padding:12px 16px;box-shadow:var(--shadow-sm)}
+.stat .k{font-size:12px;letter-spacing:.02em}
+.stat .v{font-size:24px;margin-top:2px}
+.panel{border-radius:14px;padding:12px;box-shadow:var(--shadow-sm);margin-bottom:12px}
+input,select,textarea{border-radius:10px;border-color:var(--line);background:var(--panel-2);transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.rule{border-radius:10px;background:var(--panel-2)}
+
+.table-wrap{border-radius:14px;box-shadow:var(--shadow-sm)}
+th{background:var(--panel-2);font-weight:500;letter-spacing:.02em;border-bottom:1px solid var(--line-2)}
+td{padding-block:10px}
+tbody tr td{transition:background .12s}
+#tbl td:nth-child(2){background:var(--panel)}
+.otbl th,.ptbl th{background:var(--panel-2)!important}
+#tbl th:nth-child(2){background:var(--panel-2)}
+.symc{display:flex;align-items:center;gap:10px;min-width:0}
+.symc>div{min-width:0}
+.av{flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-family:var(--f-body);font-weight:700;font-size:15px;
+  color:hsl(var(--h) 55% 30%);background:hsl(var(--h) 70% 92%);letter-spacing:-.02em}
+:root[data-theme="dark"] .av{color:hsl(var(--h) 70% 80%);background:hsl(var(--h) 35% 20%)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .av{color:hsl(var(--h) 70% 80%);background:hsl(var(--h) 35% 20%)} }
+.tag{border-radius:6px;background:var(--panel-2)}
+.bar{background:var(--line)} .bar i{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 60%,transparent),var(--accent))}
+
+dialog{border-radius:18px;border-color:var(--line)}
+dialog[open]{animation:pop .18s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+.dlg-h{border-radius:18px 18px 0 0}
+.kv div{border-bottom-style:solid;border-color:var(--line)}
+.scores4>div,.tile,.riskbox{border-radius:12px;background:var(--panel-2);border-color:var(--line)}
+.toast{border-radius:12px;padding:10px 16px}
+.disclaimer{border-top:1px solid var(--line);padding-top:12px}
+@media (max-width:720px){
+  header.top{position:static;backdrop-filter:none;-webkit-backdrop-filter:none}
+  #viewSeg{order:3;width:100%} #viewSeg button{flex:1}
+  .av{width:28px;height:28px;font-size:13px}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header class="top">
   <div class="brand">
-    <h1>美股篩選</h1><span class="mark">US Stock Screener</span>
-    <span class="asof" id="asof"></span>
+    <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></svg></span>
+    <div class="titles"><h1>美股篩選投資</h1><span class="asof" id="asof"></span></div>
   </div>
   <div class="seg views" id="viewSeg" role="tablist" aria-label="功能">
     <button data-v="screen" aria-pressed="true">股票篩選</button><button data-v="options">選擇權策略</button><button data-v="portfolio">我的持股</button>
@@ -271,9 +364,12 @@ textarea{border:1px solid var(--line);background:var(--paper);border-radius:8px;
   <div class="actions">
     <button class="btn" id="btnImport" title="匯入自己的資料（CSV 或 JSON）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><span class="lbl">匯入</span></button>
     <button class="btn" id="btnExport" title="把目前篩選結果下載成 CSV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 21h14"/></svg><span class="lbl">匯出 CSV</span></button>
+    <button class="btn iconbtn" id="btnUpdown" title="切換漲跌顏色"></button>
+    <button class="btn iconbtn" id="btnTheme" title="切換深色／淺色"></button>
     <input type="file" id="file" accept=".csv,.json,text/csv,application/json" hidden>
   </div>
 </header>
+<nav class="mkt" id="mkt" aria-label="市場概況"></nav>
 
 <div id="screenView">
 <nav class="presets" id="presets" aria-label="選股策略"></nav>
@@ -470,6 +566,35 @@ let NEWS = null, newsP = null;
 const loadNews = () => newsP ||= fetch('data/news.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).then(j => NEWS = j.news || {}).catch(() => NEWS = {});
 const lvl = v => v < 35 ? ['l','低'] : v < 60 ? ['m','中'] : ['h','高'];
 
+// ---------- look: avatar, market strip, colour and theme switches ----------
+const hue = s => { let h = 0; for (const c of s) h = (h*31 + c.charCodeAt(0)) % 360; return h };
+const avatar = s => `<span class="av" style="--h:${hue(s)}" aria-hidden="true">${esc(s[0])}</span>`;
+function renderMarket(){
+  const pick = [['SPY','標普 500'],['QQQ','那斯達克 100'],['IWM','羅素 2000'],['TLT','長天期美債'],['GLD','黃金'],['VXUS','國際股']];
+  const chips = pick.map(([s, n]) => { const it = DATA.find(x => x.symbol === s); if (!it || !isNum(it.price)) return '';
+    const c = it.chg1d; return `<button class="mchip" data-open="${s}"><div><span class="s">${s}</span><span class="n">${n}</span></div>
+      <div class="p">$${it.price.toFixed(2)}<br>${isNum(c) ? `<span class="pill ${c > 0 ? 'up' : c < 0 ? 'down' : 'flat'}">${c > 0 ? '+' : ''}${c.toFixed(2)}%</span>` : ''}</div></button>` }).join('');
+  const sp = DATA.filter(x => (x.indexes || []).includes('S&P 500') && isNum(x.chg1d));
+  const up = sp.filter(x => x.chg1d > 0).length, dn = sp.filter(x => x.chg1d < 0).length, tot = sp.length || 1;
+  const breadth = sp.length ? `<div class="mchip breadth" title="S&P 500 成分股今日上漲與下跌家數"><div><span class="s">漲跌家數</span><span class="n">S&amp;P 500</span></div>
+    <div class="p"><span class="up">▲${up}</span> <span class="down">▼${dn}</span><div class="bbar"><i style="width:${up/tot*100}%;background:var(--gain)"></i><i style="width:${(tot-up-dn)/tot*100}%;background:var(--line-2)"></i><i style="width:${dn/tot*100}%;background:var(--loss)"></i></div></div></div>` : '';
+  $('#mkt').innerHTML = chips + breadth;
+  $('#mkt').hidden = !chips && !breadth;
+}
+const PREF = {updown: (() => { try { return localStorage.getItem('stocks.updown') || 'tw' } catch { return 'tw' } })(),
+              theme: (() => { try { return localStorage.getItem('stocks.theme') || 'auto' } catch { return 'auto' } })()};
+function applyPrefs(){
+  const r = document.documentElement;
+  if (PREF.updown === 'us') r.dataset.updown = 'us'; else delete r.dataset.updown;
+  if (PREF.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = PREF.theme;
+  $('#btnUpdown').innerHTML = PREF.updown === 'us' ? '<span class="up">綠</span><span class="down">紅</span>' : '<span class="up">紅</span><span class="down">綠</span>';
+  $('#btnUpdown').title = PREF.updown === 'us' ? '目前：綠漲紅跌（美股慣例），按一下改成紅漲綠跌' : '目前：紅漲綠跌（台股慣例），按一下改成綠漲紅跌';
+  $('#btnTheme').textContent = {auto:'◐', light:'☀', dark:'☾'}[PREF.theme];
+  $('#btnTheme').title = {auto:'外觀：跟隨系統', light:'外觀：淺色', dark:'外觀：深色'}[PREF.theme] + '（按一下切換）';
+}
+function savePref(k, v){ PREF[k] = v; try { localStorage.setItem('stocks.' + k, v) } catch {} applyPrefs();
+  if (!$('#optView').hidden) oChart(analyze(O.legs)) }
+
 // ---------- formatting ----------
 const isNum = v => typeof v === 'number' && isFinite(v);
 function fmt(k, v){
@@ -480,6 +605,7 @@ function fmt(k, v){
   if (k.startsWith('s')) return `<span class="score">${v.toFixed(0)}<span class="bar"><i style="width:${v}%"></i></span></span>`;
   let s = v.toLocaleString('en-US',{minimumFractionDigits:m.d,maximumFractionDigits:m.d});
   if (m.u === '%') s += '%'; else if (m.u === '$') s = '$' + s; else if (m.u === 'B') s = v >= 1000 ? (v/1000).toFixed(2) + 'T' : s + 'B';
+  if (k === 'chg1d') return `<span class="pill ${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}">${v > 0 ? '+' : ''}${v.toFixed(2)}%</span>`;
   const signed = ['r1m','rYtd','r1y','r3y','r5y','revGrowth','epsGrowth','upside','fromHigh','maxDD','newsSent','wChg','chg1d'].includes(k);
   return signed ? `<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${s}</span>` : s;
 }
@@ -639,7 +765,7 @@ const median = a => {const v = a.filter(isNum).sort((x,y)=>x-y); if (!v.length) 
 
 // ---------- rendering ----------
 function renderPresets(){
-  $('#presets').innerHTML = PRESETS.map(p => `<button class="preset" data-id="${p.id}" aria-pressed="${S.preset===p.id}"><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></button>`).join('');
+  $('#presets').innerHTML = PRESETS.map(p => `<button class="preset" data-id="${p.id}" data-g="${p.watch ? 'watch' : p.id.startsWith('etf') ? 'etf' : p.id.startsWith('opt') ? 'opt' : p.id === 'all' ? 'all' : 'stock'}" aria-pressed="${S.preset===p.id}"><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></button>`).join('');
 }
 function renderControls(){
   for (const b of document.querySelectorAll('#typeSeg button')) b.setAttribute('aria-pressed', b.dataset.v === S.type);
@@ -705,7 +831,7 @@ function render(){
   const shown = rows.slice(0, S.limit);
   body.innerHTML = shown.map(r => `<tr data-s="${esc(r.symbol)}" class="${isW(r.symbol) && isNum(r.wGap) && r.wGap <= 0 ? 'hit' : ''}">
     <td class="star"><button class="starbtn" data-star="${esc(r.symbol)}" aria-pressed="${isW(r.symbol)}" aria-label="觀察 ${esc(r.symbol)}">${isW(r.symbol)?'★':'☆'}</button></td>
-    <td class="sym"><b>${esc(r.symbol)}</b>${r.type==='etf'?'<span class="tag">ETF</span>':''}<span class="nm">${esc(r.name)}${r.sector && r.type!=='etf' ? ' · ' + esc(r.sector) : ''}</span></td>
+    <td class="sym"><div class="symc">${avatar(r.symbol)}<div><b>${esc(r.symbol)}</b>${r.type==='etf'?'<span class="tag">ETF</span>':''}<span class="nm">${esc(r.name)}${r.sector && r.type!=='etf' ? ' · ' + esc(r.sector) : ''}</span></div></div></td>
     ${cols.map(k => `<td>${fmt(k, r[k])}</td>`).join('')}</tr>`).join('');
   $('#more').hidden = rows.length <= S.limit;
   $('#count').textContent = `${rows.length.toLocaleString()} 檔` + (rows.length > S.limit ? `，顯示前 ${S.limit}` : '') + `，依「${sk==='symbol'?'代號':M[sk].l}」${sd>0?'由小到大':'由大到小'}`;
@@ -816,7 +942,7 @@ function importRows(text){
 }
 function loadItems(items, meta, label){
   DATA = items; META = meta || {};
-  computeScores(DATA); syncWatch();
+  computeScores(DATA); syncWatch(); renderMarket();
   const when = META.generatedAt ? new Date(META.generatedAt) : null;
   $('#symList').innerHTML = DATA.map(it => `<option value="${esc(it.symbol)}">${esc(it.name)}</option>`).join('');
   $('#asof').textContent = label || (when ? `資料更新：${when.toLocaleString('zh-TW',{dateStyle:'medium',timeStyle:'short'})}` : '');
@@ -1122,8 +1248,8 @@ function oChart(a){
     <rect x="${X(Math.max(lo1, x0))}" y="${Tp}" width="${Math.max(0, X(Math.min(hi1, x1))-X(Math.max(lo1, x0)))}" height="${H-Tp-B}" fill="var(--accent-soft)" opacity=".55"/>
     ${yt.map(v => `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v < 0 ? '−' : ''}$${kfmt(Math.abs(v))}</text>`).join('')}
     ${xt.map(v => `<text x="${X(v)}" y="${H-10}" text-anchor="middle">$${v.toFixed(v < 10 ? 1 : 0)}</text>`).join('')}
-    <path d="${area}" fill="var(--up)" opacity=".16" clip-path="url(#cUp)"/>
-    <path d="${area}" fill="var(--down)" opacity=".16" clip-path="url(#cDn)"/>
+    <path d="${area}" fill="var(--gain)" opacity=".16" clip-path="url(#cUp)"/>
+    <path d="${area}" fill="var(--loss)" opacity=".16" clip-path="url(#cDn)"/>
     <line x1="${L}" x2="${W-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--muted)" stroke-width="1"/>
     <line x1="${X(O.S)}" x2="${X(O.S)}" y1="${Tp}" y2="${H-B}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="2 3" opacity=".6"/>
     <text x="${X(O.S)+4}" y="${Tp+10}">現價 $${O.S.toFixed(2)}</text>
@@ -1278,7 +1404,7 @@ function pfRender(){
   $('#pfCount').textContent = PF.tx.length ? `${open.length} 檔持股` + (closed.length ? `、${closed.length} 檔已出清` : '') + `，共 ${PF.tx.length} 筆交易` : '';
   const head = ['代號／名稱','股數','平均成本','總成本','現價','市值','未實現損益','報酬率','今日漲跌','佔比','風險'];
   $('#pfTbl thead').innerHTML = `<tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>`;
-  const symCell = (h, extra = '') => `<td class="sym" data-open="${esc(h.sym)}" style="cursor:pointer"><b>${esc(h.sym)}</b>${h.warn ? ' <span class="lvl m" title="賣出股數超過當時持有股數，請檢查紀錄">紀錄有誤</span>' : ''}<span class="nm">${esc(h.it?.name || extra)}</span></td>`;
+  const symCell = (h, extra = '') => `<td class="sym" data-open="${esc(h.sym)}" style="cursor:pointer"><div class="symc">${avatar(h.sym)}<div><b>${esc(h.sym)}</b>${h.warn ? ' <span class="lvl m" title="賣出股數超過當時持有股數，請檢查紀錄">紀錄有誤</span>' : ''}<span class="nm">${esc(h.it?.name || extra)}</span></div></div></td>`;
   let rows = open.map(h => `<tr>
     ${symCell(h, '不在每日資料裡')}
     <td>${qtyS(h.qty)}</td><td>${usd(h.avg)}</td><td>${usd(h.cost)}</td>
@@ -1364,6 +1490,11 @@ $('#pfCsv').onclick = () => {
   a.download = `持股-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 // ---------- boot ----------
+$('#btnUpdown').onclick = () => savePref('updown', PREF.updown === 'us' ? 'tw' : 'us');
+$('#btnTheme').onclick = () => savePref('theme', {auto:'light', light:'dark', dark:'auto'}[PREF.theme]);
+$('#mkt').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openDetail(b.dataset.open) });
+applyPrefs();
+
 (function boot(){
   const v = store.get('view', null);
   if (v && v.rules){ Object.assign(S, v); } else { const p = PRESETS.find(x => x.id === 'value'); Object.assign(S, {preset:p.id, type:p.type, rules:p.rules.map(r=>[...r]), sort:[...p.sort], cols:p.cols}) }
