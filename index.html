@@ -447,6 +447,7 @@ dialog[open]{animation:pop .18s ease-out}
     <button class="btn sm" id="pfExport" title="下載全部交易紀錄，可在其他裝置匯入">匯出紀錄</button>
     <button class="btn sm" id="pfImport">匯入紀錄</button>
     <button class="btn sm" id="pfCsv" title="持股與交易紀錄，Excel 可直接開">下載 CSV</button>
+    <button class="btn sm primary" id="pfSync" title="把持股加入選擇權報價的盤中更新清單（每 30 分鐘）">⚡ 加入盤中更新</button>
     <input type="file" id="pfFile" accept=".json,application/json" hidden>
   </div>
   <p class="hint" id="pfHint">平均成本法：買進時把手續費算進成本；賣出時依平均成本算已實現損益，扣掉賣出手續費。現價是每個美股交易日收盤後更新的收盤價。紀錄只存在這台裝置的瀏覽器，請定期「匯出紀錄」備份。</p>
@@ -1639,6 +1640,80 @@ $('#pfCsv').onclick = () => {
   a.href = URL.createObjectURL(new Blob(['﻿' + lines.map(r => r.map(cell).join(',')).join('\r\n')], {type:'text/csv'}));
   a.download = `持股-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+
+// ---------- holdings -> intraday option-quote list (GitHub contents API, or copy + edit page) ----------
+const GH_REPO = 'zero000ryu/invest', GH_LIST = 'data/options-intraday.txt';
+const GH_EDIT = `https://github.com/${GH_REPO}/edit/main/${GH_LIST}`;
+const GH_NEWTOKEN = 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('invest 盤中更新清單') +
+  '&description=' + encodeURIComponent('美股篩選網頁：把持股加入選擇權盤中更新清單') + '&target_name=zero000ryu&contents=write';
+const ghToken = { get(){ try { return localStorage.getItem('stocks.ghToken') || '' } catch { return '' } },
+                  set(v){ try { v ? localStorage.setItem('stocks.ghToken', v) : localStorage.removeItem('stocks.ghToken') } catch {} } };
+const b64dec = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), c => c.charCodeAt(0)));
+const b64enc = t => { let s = ''; for (const c of new TextEncoder().encode(t)) s += String.fromCharCode(c); return btoa(s) };
+const listSyms = text => text.split('\n').map(l => l.split('#')[0].trim().toUpperCase()).filter(Boolean);
+function heldSyms(){ return pfCompute().open.map(h => h.sym) }
+async function ghSyncHoldings(token){
+  const held = heldSyms();
+  const api = `https://api.github.com/repos/${GH_REPO}/contents/${GH_LIST}`;
+  const hdr = {Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
+  const cur = await fetch(api + '?ref=main', {headers: hdr, cache: 'no-store'});
+  if (!cur.ok) throw new Error(cur.status === 401 ? '權杖無效或已過期' : cur.status === 404 || cur.status === 403 ? '權杖沒有 invest repo 的讀寫權限' : `GitHub 回應 ${cur.status}`);
+  const j = await cur.json(), text = b64dec(j.content), have = new Set(listSyms(text));
+  const add = held.filter(s => !have.has(s));
+  if (!add.length) return {add, already: held};
+  const marker = '# 我的持股（由網頁「加入盤中更新」加入）';
+  const body = (text.includes(marker) ? text.replace(/\s*$/, '\n') : text.replace(/\s*$/, '\n') + '\n' + marker + '\n') + add.join('\n') + '\n';
+  const put = await fetch(api, {method: 'PUT', headers: {...hdr, 'Content-Type': 'application/json'},
+    body: JSON.stringify({message: `盤中更新清單：加入持股 ${add.join(', ')}`, content: b64enc(body), sha: j.sha, branch: 'main'})});
+  if (!put.ok) throw new Error(put.status === 409 ? '清單剛好被別人改過，請再按一次' : put.status === 403 || put.status === 404 ? '權杖沒有寫入權限（需要 Contents：Read and write）' : `GitHub 回應 ${put.status}`);
+  return {add, already: held.filter(s => have.has(s))};
+}
+function openSyncDialog(msg){
+  const held = heldSyms(), tok = ghToken.get();
+  $('#dlg').dataset.sym = '';
+  $('#dlgTitle').innerHTML = '加入盤中更新<small>持股的選擇權報價在美股交易時段每 30 分鐘更新</small>';
+  $('#dlgActions').innerHTML = '<button class="btn sm" id="dlgClose" aria-label="關閉">✕</button>';
+  $('#dlgBody').innerHTML = `${msg ? `<p class="note" style="color:var(--bad)">${esc(msg)}</p>` : ''}
+    <p>目前持股：${held.length ? held.map(s => `<b class="mono">${esc(s)}</b>`).join('、') : '（還沒有持股紀錄）'}</p>
+    <h3>一鍵加入（建議）</h3>
+    <ol class="note" style="padding-left:18px;margin:0 0 10px">
+      <li>按「<a href="${GH_NEWTOKEN}" target="_blank" rel="noopener">建立 GitHub 權杖</a>」。<b>Repository access</b> 選「Only select repositories → invest」，<b>Permissions → Contents</b> 選「Read and write」，到期日自己決定，按 Generate token。</li>
+      <li>把產生的權杖（github_pat_ 開頭）貼到下面，按「儲存並加入」。權杖只存在這台裝置的瀏覽器，之後按按鈕就會直接加入。</li>
+    </ol>
+    <div class="watchbar"><input id="ghTok" type="password" placeholder="github_pat_…" autocomplete="off" value="${tok ? '••••••••（已儲存）' : ''}" style="text-transform:none">
+      <button class="btn primary" id="ghSave">${tok ? '加入' : '儲存並加入'}</button>${tok ? '<button class="btn" id="ghForget" title="從這台裝置刪除權杖">刪除權杖</button>' : ''}</div>
+    <h3>不想設定權杖</h3>
+    <p class="note">按「複製代號並開啟清單」，在 GitHub 編輯頁把代號貼到最後面（一行一個），再按 Commit changes。</p>
+    <button class="btn" id="ghManual">複製代號並開啟清單</button>`;
+  const d = $('#dlg'); if (!d.open) d.showModal();
+}
+async function runSync(token){
+  const btn = $('#pfSync'); btn.disabled = true; const old = btn.textContent; btn.textContent = '加入中…';
+  try {
+    const r = await ghSyncHoldings(token);
+    if ($('#dlg').open) $('#dlg').close();
+    toast(r.add.length ? `已加入盤中更新：${r.add.join('、')}，下一次盤中更新（30 分鐘內）開始生效` : '持股都已經在盤中更新清單裡了');
+  } catch (err) { openSyncDialog('加入失敗：' + err.message) }
+  finally { btn.disabled = false; btn.textContent = old }
+}
+$('#pfSync').onclick = () => {
+  if (!heldSyms().length) return toast('還沒有持股紀錄，先在上面新增買進紀錄');
+  const t = ghToken.get(); t ? runSync(t) : openSyncDialog();
+};
+$('#dlg').addEventListener('click', e => {
+  if (e.target.id === 'ghSave'){
+    const v = $('#ghTok').value.trim();
+    if (v && !v.startsWith('••')){ if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v)) return toast('權杖格式不對，應該是 github_pat_ 開頭'); ghToken.set(v) }
+    if (!ghToken.get()) return toast('請先貼上權杖');
+    runSync(ghToken.get());
+  }
+  if (e.target.id === 'ghForget'){ ghToken.set(''); openSyncDialog(); toast('已從這台裝置刪除權杖') }
+  if (e.target.id === 'ghManual'){
+    const t = heldSyms().join('\n');
+    (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast('已複製持股代號，貼到清單最後面'), () => toast(t.replace(/\n/g, ' ')));
+    window.open(GH_EDIT, '_blank', 'noopener');
+  }
+});
 // ---------- boot ----------
 $('#btnUpdown').onclick = () => savePref('updown', PREF.updown === 'us' ? 'tw' : 'us');
 $('#btnTheme').onclick = () => savePref('theme', {auto:'light', light:'dark', dark:'auto'}[PREF.theme]);
