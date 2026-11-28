@@ -26,8 +26,7 @@
   - 損益圖顯示到期與今天的損益、±1 標準差區間，滑鼠移上去看任一股價的損益
   - 「你預期的波動」預設為過去一年實際波動，和隱含波動率（IV）比較：IV 偏高時賣方策略期望值較好，偏低時買方較好；篩選頁另有「選擇權：賣方」「選擇權：買方」兩個策略，依 IV／實際波動比排序
   - **選擇權市價**：每檔有 4 個到期日（約 1 週、2 週、1 個月、2 個月）的報價表（買價、賣價、成交價、IV、未平倉量，履約價在股價 ±25% 內），策略權利金自動帶入市價，可選「中間價」或「實際成交（買用賣價、賣用買價）」；點報價表的買價／賣價就能把合約加進策略。沒有報價的股票改用 Black-Scholes 理論價
-  - 「我的持股」的「⚡ 加入盤中更新」按鈕：把持股代號加進 `data/options-intraday.txt`。設定一次 GitHub 權杖（fine-grained，只給 invest repo 的 Contents 讀寫權限，存在該裝置瀏覽器）後一鍵加入；不設權杖也可以複製代號並打開清單編輯頁手動貼上
-  - 報價來自 Yahoo Finance，延遲約 15 分鐘：`data/options-intraday.txt` 裡的代號在美股交易時段每 30 分鐘更新，其他股票每天收盤後更新（`scripts/build_options.py`、`.github/workflows/update-options.yml`）。報價放在 `options-data` 分支，每次只保留一個 commit，不會讓 repo 越來越大
+  - 報價來自 Yahoo Finance，延遲約 15 分鐘。全部股票在美股交易時段每 30 分鐘更新，收盤後再更新一次（`scripts/build_options.py`、`.github/workflows/update-options.yml`）；不在每日資料裡的代號可以加到 `data/options-intraday.txt`。報價放在 `options-data` 分支，每次只保留一個 commit，不會讓 repo 越來越大
   - IV 取自 Yahoo 最近 30 天左右到期的價平選擇權（`iv`、`ivDte`）；沒有資料時用實際波動代替
   - 理論價是歐式模型，美股個股選擇權是美式，實際報價會不同；賣出選擇權的損失可能遠大於收到的權利金
 - 本工具僅供研究與學習，不構成投資建議；Yahoo Finance 資料可能延遲或有誤，使用前也請自行確認 Yahoo 的使用條款
@@ -55,7 +54,7 @@
 | `data/stocks-extra.txt` | 額外要追蹤的代號，一行一個 |
 | `scripts/synology_sync.sh` | 把網頁和資料同步到 Synology NAS |
 | `.github/workflows/update-stocks.yml` | 每個美股交易日台灣時間 06:41 更新資料 |
-| `scripts/build_options.py`、`data/options-intraday.txt` | 選擇權報價（盤中每 30 分鐘／收盤後全部） |
+| `scripts/build_options.py`、`data/options-intraday.txt` | 選擇權報價（全部股票，盤中每 30 分鐘） |
 | `.github/workflows/update-options.yml` | 更新選擇權報價並重新發布 |
 | `.github/workflows/pages.yml` | 發布到 GitHub Pages；資料更新後自動重新發布 |
 

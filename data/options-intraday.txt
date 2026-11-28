@@ -1,18 +1,2 @@
-# 美股交易時段每 30 分鐘更新選擇權報價的代號（一行一個）。其他股票每天收盤後更新一次。
-# 想盯盤的持股或觀察股可以加在這裡。
-SPY
-QQQ
-IWM
-AAPL
-MSFT
-NVDA
-AMZN
-GOOGL
-META
-TSLA
-AMD
-AVGO
-NFLX
-PLTR
-TSM
-JPM
+# 選擇權報價在美股交易時段每 30 分鐘更新一次，涵蓋每日資料裡的全部股票（S&P 500、Nasdaq-100、ETF、data/stocks-extra.txt）。
+# 只有不在每日資料裡、又想看選擇權報價的代號才需要加在這裡（一行一個）。

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'all = every ticker, intraday = data/options-intraday.txt'
+        description: 'all = every ticker now, intraday = every ticker but only while the market is open'
         type: choice
         options: [all, intraday]
         default: all
@@ -50,7 +50,7 @@ jobs:
             if [ "${{ github.event_name }}" = "schedule" ]; then MODE=intraday; else MODE=all; fi
           fi
           echo "mode=$MODE"
-          python scripts/build_options.py --$MODE --workers 4 | tee run.log
+          python scripts/build_options.py --$MODE --workers 6 | tee run.log
           if grep -q 'US market closed' run.log; then echo "publish=false" >> "$GITHUB_OUTPUT"; else echo "publish=true" >> "$GITHUB_OUTPUT"; fi
       - name: Publish to the options-data branch (one commit, history does not grow)
         if: steps.run.outputs.publish == 'true'

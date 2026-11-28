@@ -7,7 +7,7 @@ the workflow pushes them to the `options-data` branch as a single commit (so his
 and the Pages deploy copies them next to the page.
 
   python scripts/build_options.py --all            # every ticker in data/stocks.json (after the close)
-  python scripts/build_options.py --intraday       # data/options-intraday.txt, only while US markets are open
+  python scripts/build_options.py --intraday       # same tickers plus data/options-intraday.txt, only while US markets are open
 
 Yahoo Finance option quotes are delayed (about 15 minutes).
 """
@@ -132,7 +132,12 @@ def main():
     if a.intraday and not a.force and not market_open():
         print('US market closed: nothing to refresh')
         return
-    tickers = tickers_all() if a.all else tickers_intraday() if a.intraday else [t.strip().upper() for t in a.only.split(',') if t.strip()]
+    if a.all or a.intraday:  # every ticker in the daily data, plus any extra listed for intraday
+        tickers = tickers_all()
+        if os.path.exists(INTRADAY):
+            tickers += [t for t in tickers_intraday() if t not in tickers]
+    else:
+        tickers = [t.strip().upper() for t in a.only.split(',') if t.strip()]
     os.makedirs(OUT, exist_ok=True)
     print(f'{len(tickers)} tickers')
     ok, none, failed = 0, 0, []
