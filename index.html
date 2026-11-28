@@ -508,7 +508,9 @@ dialog[open]{animation:pop .18s ease-out}
     <div class="seg" id="oFillSeg" role="group" aria-label="權利金帶入方式">
       <button data-v="mid" title="買價與賣價的平均">中間價</button><button data-v="side" title="買進用賣價、賣出用買價，接近實際成交">實際成交</button>
     </div>
-    <label><input type="checkbox" id="oNear" checked> 只看價平附近（±10%）</label>
+    <div class="seg" id="oBandSeg" role="group" aria-label="顯示的履約價範圍">
+      <button data-v="10">±10%</button><button data-v="25">±25%</button><button data-v="0">全部</button>
+    </div>
   </div>
   <div class="table-wrap chainwrap"><table id="oChain" class="ctbl"></table></div>
   <p class="hint">點「賣價」＝買進這個合約，點「買價」＝賣出，會加到上面的策略。灰底是價內，綠線是最接近股價的履約價。</p>
@@ -1100,6 +1102,7 @@ const OPT = [
   {id:'shortStrangle', n:'賣出勒式', en:'Short Strangle', mood:['盤整'], d:'賣出價外買權與賣權收雙邊權利金；股價留在區間內就賺，但大漲大跌的虧損沒有上限。', legs:[['call',-1,1],['put',-1,-1]]},
 ];
 const O = {sym:'', S:100, iv:30, dte:30, r:4, q:0, ev:30, mu:4, mood:'', strat:'covered', legs:[], custom:false, ivSrc:'',
+           band:(() => { try { const v = localStorage.getItem('stocks.band'); return v == null ? 25 : +v } catch { return 25 } })(),
            chain:null, ei:0, fill:(() => { try { return localStorage.getItem('stocks.fill') || 'mid' } catch { return 'mid' } })()};
 // ---- market option chains (data/options/<SYM>.json, Yahoo quotes delayed ~15 min) ----
 const CH = {};
@@ -1391,9 +1394,10 @@ function oChainRender(){
   panel.hidden = !e;
   if (!e) return;
   $('#oChainNote').textContent = `${O.sym} · ${e.exp} 到期（${O.dte} 天）· 股價 $${O.S.toFixed(2)} · 報價時間 ${new Date(O.chain.asOf).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'})}，延遲約 15 分鐘`;
-  const near = $('#oNear').checked;
-  const ks = [...new Set([...e.calls.map(r => r[0]), ...e.puts.map(r => r[0])])].sort((a, b) => a - b)
-    .filter(k => !near || Math.abs(k/O.S - 1) <= 0.10);
+  const band = O.band, near = band;
+  for (const b of document.querySelectorAll('#oBandSeg button')) b.setAttribute('aria-pressed', +b.dataset.v === band);
+  const all = [...new Set([...e.calls.map(r => r[0]), ...e.puts.map(r => r[0])])].sort((a, b) => a - b);
+  const ks = all.filter(k => !band || Math.abs(k/O.S - 1) <= band/100);
   const by = rows => Object.fromEntries(rows.map(r => [r[0], r]));
   const C = by(e.calls), P = by(e.puts);
   const atm = ks.reduce((a, k) => Math.abs(k - O.S) < Math.abs(a - O.S) ? k : a, ks[0]);
@@ -1487,7 +1491,8 @@ $('#oAddLeg').onclick = () => { O.legs.push(priceLeg({type:'call', qty:1, K:Math
 $('#oExp').addEventListener('change', e => { setExpiry(+e.target.value, false); oRender() });
 $('#oFillSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; O.fill = b.dataset.v;
   try { localStorage.setItem('stocks.fill', O.fill) } catch {} for (const l of O.legs) priceLeg(l); oTable(); oDetail(); oChainRender() });
-$('#oNear').addEventListener('change', oChainRender);
+$('#oBandSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; O.band = +b.dataset.v;
+  try { localStorage.setItem('stocks.band', O.band) } catch {} oChainRender() });
 $('#oChain').addEventListener('click', e => {
   const b = e.target.closest('button[data-add]'); if (!b) return;
   const l = priceLeg({type:b.dataset.add, qty:+b.dataset.side, K:+b.dataset.k, prem:0, auto:true});

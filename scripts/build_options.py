@@ -2,7 +2,7 @@
 """Option chains (market bid / ask / last / IV / open interest) for the options page.
 
 Writes one small file per ticker, data/options/<SYMBOL>.json, with up to four expiries between
-5 and 75 days out and strikes within +-25% of the stock price. The files are not committed to main:
+5 and 75 days out and strikes within +-50% of the stock price. The files are not committed to main:
 the workflow pushes them to the `options-data` branch as a single commit (so history does not grow)
 and the Pages deploy copies them next to the page.
 
@@ -19,7 +19,7 @@ DATA = os.path.join(ROOT, 'data')
 OUT = os.path.join(DATA, 'options')
 INTRADAY = os.path.join(DATA, 'options-intraday.txt')
 MIN_DTE, MAX_DTE, MAX_EXP = 5, 75, 4
-BAND = 0.25          # strikes kept: within +-25% of the stock price
+BAND = 0.50          # strikes kept: within +-50% of the stock price (deep OTM puts for hedges, far calls for covered calls)
 NY = ZoneInfo('America/New_York')
 
 
