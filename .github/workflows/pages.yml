@@ -1,0 +1,43 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # the data job pushes with GITHUB_TOKEN, which does not fire "push": redeploy when it finishes instead
+  workflow_run:
+    workflows: ["Update US stock screener data"]
+    types: [completed]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Site (page and public market data only; holdings and watchlists stay in each browser)
+        run: |
+          mkdir -p _site/data
+          cp index.html _site/
+          for f in stocks.json news.json; do if [ -f data/$f ]; then cp data/$f _site/data/; fi; done
+          touch _site/.nojekyll
+          ls -la _site _site/data
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
