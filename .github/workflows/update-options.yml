@@ -1,0 +1,67 @@
+name: Update option chains
+
+on:
+  schedule:
+    - cron: '7,37 13-20 * * 1-5'   # every 30 minutes; the script skips when the US market is closed
+  workflow_run:                    # full refresh after the daily stock data
+    workflows: ["Update US stock screener data"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'all = every ticker, intraday = data/options-intraday.txt'
+        type: choice
+        options: [all, intraday]
+        default: all
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: update-options
+  cancel-in-progress: false
+
+jobs:
+  chains:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Start from the published chains (a ticker that fails keeps its last quotes)
+        run: |
+          mkdir -p data/options
+          if git fetch --depth=1 origin options-data 2>/dev/null; then
+            git --work-tree=data/options checkout FETCH_HEAD -- . 2>/dev/null || true
+            git reset -q
+          fi
+          ls data/options | wc -l
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: run
+        name: Fetch option chains
+        run: |
+          pip install --quiet yfinance
+          MODE="${{ inputs.mode }}"
+          if [ -z "$MODE" ]; then
+            if [ "${{ github.event_name }}" = "schedule" ]; then MODE=intraday; else MODE=all; fi
+          fi
+          echo "mode=$MODE"
+          python scripts/build_options.py --$MODE --workers 4 | tee run.log
+          if grep -q 'US market closed' run.log; then echo "publish=false" >> "$GITHUB_OUTPUT"; else echo "publish=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Publish to the options-data branch (one commit, history does not grow)
+        if: steps.run.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd data/options
+          git init -q -b options-data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Option chains $(date -u +%FT%RZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" options-data
+          cd ../..
+          gh workflow run pages.yml --ref main

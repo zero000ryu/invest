@@ -258,6 +258,26 @@ textarea{border:1px solid var(--line);background:var(--paper);border-radius:8px;
 @media (max-width:900px){ .pf-form{grid-template-columns:repeat(4,minmax(0,1fr))} .pf-form .note-f{grid-column:span 3} }
 @media (max-width:720px){ .pf-stats{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:520px){ .pf-form{grid-template-columns:repeat(2,minmax(0,1fr))} .pf-form .note-f{grid-column:span 2} }
+
+/* 選擇權報價表 */
+.ctbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.ctbl th,.ctbl td{text-align:right!important;padding:5px 8px!important;position:static!important;white-space:nowrap;border-bottom:1px solid var(--line)}
+.ctbl thead th{background:var(--panel-2)!important;font-size:11.5px;color:var(--muted)}
+.ctbl thead tr.side th{text-align:center!important;font-size:12px;color:var(--ink);font-weight:500}
+.ctbl td.k,.ctbl th.k{text-align:center!important;font-weight:500;background:var(--panel-2);border-inline:1px solid var(--line)}
+.ctbl td.itm{background:color-mix(in srgb,var(--accent-soft) 55%,transparent)}
+.ctbl tr.atm td{border-top:2px solid var(--accent)}
+.ctbl button.q{all:unset;cursor:pointer;padding:1px 4px;border-radius:5px;font-family:var(--f-mono)}
+.ctbl button.q:hover{background:var(--accent);color:var(--accent-ink)}
+.ctbl button.q:focus-visible{outline:2px solid var(--accent)}
+.ctbl .muted{color:var(--muted)}
+.chainwrap{max-height:520px}
+.chainbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.chainbar label{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+.srcb{font-size:10.5px;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px;font-family:var(--f-body)}
+.srcb.mkt{background:var(--accent-soft);color:var(--accent)} .srcb.theo{background:var(--panel-2);color:var(--muted)}
+.legs td.th small{display:block;font-size:11px}
+.legswrap{overflow-x:auto;max-width:100%}
 @media (max-width:720px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stat .v{font-size:18px}
@@ -445,7 +465,8 @@ dialog[open]{animation:pop .18s ease-out}
     <label class="fld sym"><span>標的代號</span><input id="oSym" list="symList" placeholder="例如 AAPL" autocomplete="off" spellcheck="false"></label>
     <label class="fld"><span>股價 $</span><input id="oS" data-k="S" inputmode="decimal"></label>
     <label class="fld" title="市場從選擇權價格反推的未來波動，用來算權利金理論價"><span>隱含波動率 IV %</span><input id="oIV" data-k="iv" inputmode="decimal"></label>
-    <label class="fld"><span>到期天數</span><input id="oDte" data-k="dte" inputmode="numeric"></label>
+    <label class="fld" id="oDteWrap"><span>到期天數</span><input id="oDte" data-k="dte" inputmode="numeric"></label>
+    <label class="fld" id="oExpWrap" hidden><span>到期日</span><select id="oExp" aria-label="到期日"></select></label>
     <label class="fld"><span>無風險利率 %</span><input id="oR" data-k="r" inputmode="decimal"></label>
     <label class="fld"><span>殖利率 %</span><input id="oQ" data-k="q" inputmode="decimal"></label>
     <label class="fld" title="你認為到期前股價實際會怎麼波動；預設為過去一年的實際波動。用來算獲利機率與期望值"><span>你預期的波動 %</span><input id="oEV" data-k="ev" inputmode="decimal"></label>
@@ -455,7 +476,7 @@ dialog[open]{animation:pop .18s ease-out}
   <p class="hint" id="oHint"></p>
 </section>
 <div class="viewbar">
-  <span class="count">策略比較：每口 100 股，履約價依波動自動挑選，權利金為理論價</span>
+  <span class="count" id="oCmpNote">策略比較：每口 100 股，履約價依波動自動挑選，權利金為理論價</span>
   <div class="seg" id="oMoodSeg" role="group" aria-label="你的看法">
     <button data-v="">全部</button><button data-v="看漲">看漲</button><button data-v="看跌">看跌</button><button data-v="盤整">盤整</button><button data-v="大波動">大波動</button>
   </div>
@@ -465,13 +486,13 @@ dialog[open]{animation:pop .18s ease-out}
   <div class="ohead"><h2 id="oName"></h2><p class="note" id="oDesc"></p></div>
   <div class="ogrid">
     <div>
-      <table class="legs" id="oLegs"><thead><tr><th>類型</th><th>買／賣</th><th>口數</th><th>履約價</th><th>權利金</th><th>理論價</th><th><span class="sr" aria-label="移除"></span></th></tr></thead><tbody></tbody></table>
+      <div class="legswrap"><table class="legs" id="oLegs"><thead><tr><th>類型</th><th>買／賣</th><th>口數</th><th>履約價</th><th>權利金</th><th>市價／理論</th><th><span class="sr" aria-label="移除"></span></th></tr></thead><tbody></tbody></table></div>
       <div class="legbtns">
         <button class="btn sm" id="oAddLeg">＋ 加一腳</button>
-        <button class="btn sm" id="oTheo" title="把手動輸入的權利金改回理論價">權利金改回理論價</button>
+        <button class="btn sm" id="oTheo" title="把手動輸入的權利金改回市價（沒有報價時用理論價）">權利金重新帶入</button>
         <button class="btn sm" id="oReset">重設此策略</button>
       </div>
-      <p class="hint">權利金可以改成券商報價（買進填賣價、賣出填買價），評估會更準。股票那一腳的「權利金」欄是買進成本。</p>
+      <p class="hint">有報價時權利金自動帶入市價（可在下方報價表切換「中間價」或「實際成交」），也可以自己改成券商報價。股票那一腳的「權利金」欄是買進成本。</p>
       <div class="greeks" id="oGreeks"></div>
     </div>
     <div>
@@ -480,6 +501,17 @@ dialog[open]{animation:pop .18s ease-out}
       <div class="chartbox" id="oChart"></div>
     </div>
   </div>
+</section>
+<section class="panel" id="oChainP" hidden aria-label="選擇權報價表" style="margin-top:12px">
+  <div class="ohead"><h2>報價表</h2><p class="note" id="oChainNote"></p></div>
+  <div class="chainbar">
+    <div class="seg" id="oFillSeg" role="group" aria-label="權利金帶入方式">
+      <button data-v="mid" title="買價與賣價的平均">中間價</button><button data-v="side" title="買進用賣價、賣出用買價，接近實際成交">實際成交</button>
+    </div>
+    <label><input type="checkbox" id="oNear" checked> 只看價平附近（±10%）</label>
+  </div>
+  <div class="table-wrap chainwrap"><table id="oChain" class="ctbl"></table></div>
+  <p class="hint">點「賣價」＝買進這個合約，點「買價」＝賣出，會加到上面的策略。灰底是價內，綠線是最接近股價的履約價。</p>
 </section>
 <p class="disclaimer">權利金理論價以 Black-Scholes 模型計算（歐式、連續殖利率），美股個股選擇權是美式，實際報價會因買賣價差、提前履約、股息日與波動率微笑而不同。獲利機率與期望值是用你預期的波動和漲幅估計的對數常態分布，不是預測；「期望值」只在你的預期和市場隱含波動不同時才不為零。賣出選擇權可能損失遠大於收到的權利金，無上限風險的策略需要保證金帳戶。<b>僅供研究與學習，不構成投資建議。</b></p>
 </section>
@@ -1067,7 +1099,54 @@ const OPT = [
   {id:'strangle', n:'買進勒式', en:'Long Strangle', mood:['大波動'], d:'買價外買權與賣權，成本比跨式低，但需要更大的波動才會獲利。', legs:[['call',1,.5],['put',1,-.5]]},
   {id:'shortStrangle', n:'賣出勒式', en:'Short Strangle', mood:['盤整'], d:'賣出價外買權與賣權收雙邊權利金；股價留在區間內就賺，但大漲大跌的虧損沒有上限。', legs:[['call',-1,1],['put',-1,-1]]},
 ];
-const O = {sym:'', S:100, iv:30, dte:30, r:4, q:0, ev:30, mu:4, mood:'', strat:'covered', legs:[], custom:false, ivSrc:''};
+const O = {sym:'', S:100, iv:30, dte:30, r:4, q:0, ev:30, mu:4, mood:'', strat:'covered', legs:[], custom:false, ivSrc:'',
+           chain:null, ei:0, fill:(() => { try { return localStorage.getItem('stocks.fill') || 'mid' } catch { return 'mid' } })()};
+// ---- market option chains (data/options/<SYM>.json, Yahoo quotes delayed ~15 min) ----
+const CH = {};
+const fetchChain = sym => CH[sym] ||= fetch(`data/options/${encodeURIComponent(sym)}.json`, {cache:'no-cache'})
+  .then(r => r.ok ? r.json() : null).catch(() => null);
+const curExp = () => O.chain?.expiries?.[O.ei] || null;
+const sideKey = t => t === 'call' ? 'calls' : 'puts';
+function quote(l){
+  const e = curExp(); if (!e || l.type === 'stock') return null;
+  const r = e[sideKey(l.type)].find(x => x[0] === l.K);
+  return r ? {bid:r[1], ask:r[2], last:r[3], iv:r[4], oi:r[5], vol:r[6]} : null;
+}
+function mktPrice(l){
+  const q = quote(l); if (!q) return null;
+  const b = q.bid > 0 ? q.bid : null, a = q.ask > 0 ? q.ask : null;
+  if (O.fill === 'side'){ const p = l.qty > 0 ? (a ?? q.last) : (b ?? q.last); if (p > 0) return p }
+  if (b && a) return Math.round((b + a)/2*100)/100;
+  return q.last > 0 ? q.last : (a || b || null);
+}
+function listedStrikes(){
+  const e = curExp(); if (!e) return [];
+  const c = new Set(e.calls.map(r => r[0])), both = e.puts.map(r => r[0]).filter(k => c.has(k));
+  return (both.length >= 5 ? both : [...new Set([...c, ...e.puts.map(r => r[0])])]).sort((a, b) => a - b);
+}
+function atmIV(e){
+  if (!e) return null;
+  const pick = rows => rows.filter(r => r[4]).sort((a, b) => Math.abs(a[0]-O.S) - Math.abs(b[0]-O.S))[0]?.[4];
+  const v = [pick(e.calls), pick(e.puts)].filter(isNum);
+  return v.length ? Math.round(v.reduce((a, b) => a + b, 0)/v.length*10)/10 : null;
+}
+function dteOf(exp){ return Math.max(1, Math.round((Date.parse(exp + 'T21:00:00Z') - Date.now())/864e5)) }
+function setExpiry(i, reset){
+  O.ei = i; const e = curExp(); if (!e) return;
+  O.dte = dteOf(e.exp);
+  const iv = atmIV(e); if (iv) O.iv = iv;
+  const t = new Date(O.chain.asOf).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
+  O.ivSrc = `報價時間 ${t}（Yahoo，延遲約 15 分鐘）。IV ${iv ?? '—'}% 為 ${e.exp} 到期價平選擇權；預期波動預設為過去一年實際波動。`;
+  if (reset || !O.custom) oLoadStrategy(O.strat);
+  else { const ks = listedStrikes(); for (const l of O.legs){ if (l.type !== 'stock' && ks.length) l.K = ks.reduce((a, b) => Math.abs(b-l.K) < Math.abs(a-l.K) ? b : a); priceLeg(l) } }
+}
+function applyChain(c){
+  O.chain = c && c.expiries?.length ? c : null;
+  if (!O.chain){ oLoadStrategy(O.strat); return }
+  if (isNum(c.price)) O.S = c.price;
+  let best = 0; c.expiries.forEach((e, i) => { if (Math.abs(e.dte - 30) < Math.abs(c.expiries[best].dte - 30)) best = i });
+  setExpiry(best, true);
+}
 
 const ncdf = x => {const t = 1/(1+0.2316419*Math.abs(x)), d = 0.3989422804*Math.exp(-x*x/2);
   const p = d*t*(0.319381530+t*(-0.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429)))); return x > 0 ? 1-p : p};
@@ -1103,10 +1182,25 @@ function defaultLegs(st){
       K[dir*off] = Math.max(step, k); prev = K[dir*off];
     }
   }
+  const ks = listedStrikes();
+  if (ks.length >= 5){ // snap to listed strikes, still strictly ordered
+    const near = k => ks.reduce((bi, x, i) => Math.abs(x - k) < Math.abs(ks[bi] - k) ? i : bi, 0);
+    const idx = {0: near(K[0])};
+    for (const dir of [1, -1]){ let prev = idx[0];
+      for (const off of [.5, 1]){ let i = near(K[dir*off]); if (dir > 0 ? i <= prev : i >= prev) i = prev + dir; i = Math.min(ks.length-1, Math.max(0, i)); idx[dir*off] = i; prev = i } }
+    for (const k in idx) K[k] = ks[idx[k]];
+  }
   return st.legs.map(([type, qty, off]) => type === 'stock' ? {type, qty, K:null, prem:O.S, auto:true}
     : {type, qty, K:K[off], prem:0, auto:true}).map(priceLeg);
 }
-function priceLeg(l){ if (l.auto) l.prem = l.type === 'stock' ? O.S : Math.round(theo(l).p*100)/100; return l }
+function priceLeg(l){
+  if (!l.auto) return l;
+  if (l.type === 'stock'){ l.prem = O.S; l.src = ''; return l }
+  const m = mktPrice(l);
+  l.src = m != null ? 'mkt' : 'theo';
+  l.prem = m != null ? m : Math.round(theo(l).p*100)/100;
+  return l;
+}
 
 function analyze(legs){
   const Tm = Math.max(oT(), 1/365), ks = [...new Set(legs.filter(l => l.type !== 'stock').map(l => l.K))].sort((a,b) => a-b);
@@ -1155,6 +1249,9 @@ function oSetInputs(){
     if (document.activeElement?.id !== id) $('#'+id).value = +(+O[k]).toFixed(k === 'S' ? 2 : 1);
   if (document.activeElement?.id !== 'oSym') $('#oSym').value = O.sym;
   for (const b of document.querySelectorAll('#oMoodSeg button')) b.setAttribute('aria-pressed', b.dataset.v === O.mood);
+  const ex = O.chain?.expiries || [];
+  $('#oExpWrap').hidden = !ex.length; $('#oDteWrap').hidden = !!ex.length;
+  if (ex.length) $('#oExp').innerHTML = ex.map((e, i) => `<option value="${i}" ${i === O.ei ? 'selected' : ''}>${e.exp.slice(5).replace('-', '/')}（${dteOf(e.exp)} 天）</option>`).join('');
 }
 function oHint(){
   const r = DATA.find(x => x.symbol === O.sym);
@@ -1182,7 +1279,13 @@ function oTable(){
   }).join('');
 }
 function oDetail(){ oLegsTable(); oResults() }
+function legQuoteCell(l, th){
+  if (l.type === 'stock') return '';
+  const q = quote(l), f = v => v > 0 ? v.toFixed(2) : '—';
+  return (q ? `買 ${f(q.bid)}／賣 ${f(q.ask)}` : '') + (th == null ? '' : q ? `<small>理論 ${th.toFixed(2)}</small>` : th.toFixed(2));
+}
 function oLegsTable(){
+  const ks = listedStrikes();
   const ae = document.activeElement, keep = ae && ae.closest('#oLegs') ? [ae.dataset.i, ae.dataset.f] : null;
   $('#oLegs tbody').innerHTML = O.legs.map((l, i) => {
     const th = l.type === 'stock' ? null : theo(l).p;
@@ -1190,9 +1293,11 @@ function oLegsTable(){
       <td><select data-i="${i}" data-f="type" aria-label="類型"><option value="call" ${l.type==='call'?'selected':''}>買權</option><option value="put" ${l.type==='put'?'selected':''}>賣權</option><option value="stock" ${l.type==='stock'?'selected':''}>股票</option></select></td>
       <td><select data-i="${i}" data-f="side" aria-label="買或賣"><option value="1" ${l.qty>0?'selected':''}>買</option><option value="-1" ${l.qty<0?'selected':''}>賣</option></select></td>
       <td><input data-i="${i}" data-f="n" value="${Math.abs(l.qty)}" inputmode="numeric" aria-label="口數"></td>
-      <td>${l.type === 'stock' ? '<span class="na">—</span>' : `<input data-i="${i}" data-f="K" value="${l.K}" inputmode="decimal" aria-label="履約價">`}</td>
-      <td><input data-i="${i}" data-f="prem" value="${l.prem.toFixed(2)}" inputmode="decimal" aria-label="權利金" class="${l.auto ? '' : 'custom'}" title="${l.auto ? '理論價' : '手動輸入'}"></td>
-      <td class="th">${th == null ? '' : th.toFixed(2)}</td>
+      <td>${l.type === 'stock' ? '<span class="na">—</span>' : ks.length
+        ? `<select data-i="${i}" data-f="K" aria-label="履約價">${(ks.includes(l.K) ? ks : [...ks, l.K].sort((a, b) => a - b)).map(k => `<option value="${k}" ${k === l.K ? 'selected' : ''}>${k}</option>`).join('')}</select>`
+        : `<input data-i="${i}" data-f="K" value="${l.K}" inputmode="decimal" aria-label="履約價">`}</td>
+      <td><input data-i="${i}" data-f="prem" value="${l.prem.toFixed(2)}" inputmode="decimal" aria-label="權利金" class="${l.auto ? '' : 'custom'}" title="${l.auto ? (l.src === 'mkt' ? '市價' : '理論價') : '手動輸入'}">${l.type !== 'stock' ? `<span class="srcb ${l.auto ? l.src : 'theo'}">${l.auto ? (l.src === 'mkt' ? '市價' : '理論') : '手動'}</span>` : ''}</td>
+      <td class="th">${legQuoteCell(l, th)}</td>
       <td><button class="x" data-del="${i}" aria-label="移除這一腳">×</button></td></tr>`;
   }).join('');
   if (keep) document.querySelector(`#oLegs [data-i="${keep[0]}"][data-f="${keep[1]}"]`)?.focus();
@@ -1277,10 +1382,39 @@ function oChart(a){
   hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move);
   hit.addEventListener('pointerleave', () => { g.setAttribute('visibility', 'hidden'); tip.hidden = true });
 }
-function oRender(){ oSetInputs(); oHint(); oTable(); oDetail() }
+function oRender(){ oSetInputs(); oHint(); oTable(); oDetail(); oChainRender() }
+function oChainRender(){
+  const e = curExp(), panel = $('#oChainP');
+  const fillName = O.fill === 'side' ? '實際成交（買用賣價、賣用買價）' : '中間價';
+  $('#oCmpNote').textContent = '策略比較：每口 100 股，履約價依波動自動挑選，權利金為' + (e ? `${e.exp} 到期的市價（${fillName}）` : '理論價');
+  for (const b of document.querySelectorAll('#oFillSeg button')) b.setAttribute('aria-pressed', b.dataset.v === O.fill);
+  panel.hidden = !e;
+  if (!e) return;
+  $('#oChainNote').textContent = `${O.sym} · ${e.exp} 到期（${O.dte} 天）· 股價 $${O.S.toFixed(2)} · 報價時間 ${new Date(O.chain.asOf).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'})}，延遲約 15 分鐘`;
+  const near = $('#oNear').checked;
+  const ks = [...new Set([...e.calls.map(r => r[0]), ...e.puts.map(r => r[0])])].sort((a, b) => a - b)
+    .filter(k => !near || Math.abs(k/O.S - 1) <= 0.10);
+  const by = rows => Object.fromEntries(rows.map(r => [r[0], r]));
+  const C = by(e.calls), P = by(e.puts);
+  const atm = ks.reduce((a, k) => Math.abs(k - O.S) < Math.abs(a - O.S) ? k : a, ks[0]);
+  const f = v => v > 0 ? v.toFixed(2) : '<span class="muted">—</span>';
+  const btn = (type, k, side, v) => v > 0 ? `<button class="q" data-add="${type}" data-k="${k}" data-side="${side}" title="${side > 0 ? '買進' : '賣出'} ${k} ${type === 'call' ? '買權' : '賣權'} @ ${v.toFixed(2)}">${v.toFixed(2)}</button>` : '<span class="muted">—</span>';
+  const cells = (r, type, itm) => r ? [
+      `<td class="${itm ? 'itm' : ''}">${r[5] ? r[5].toLocaleString() : '<span class="muted">0</span>'}</td>`,
+      `<td class="${itm ? 'itm' : ''}">${r[4] ? r[4] + '%' : '<span class="muted">—</span>'}</td>`,
+      `<td class="${itm ? 'itm' : ''}">${f(r[3])}</td>`,
+      `<td class="${itm ? 'itm' : ''}">${btn(type, r[0], -1, r[1])}</td>`,
+      `<td class="${itm ? 'itm' : ''}">${btn(type, r[0], 1, r[2])}</td>`]
+    : Array(5).fill('<td><span class="muted">—</span></td>');
+  $('#oChain').innerHTML = `<thead><tr class="side"><th colspan="5">買權 Call</th><th class="k"></th><th colspan="5">賣權 Put</th></tr>
+    <tr><th>未平倉</th><th>IV</th><th>成交</th><th>買價</th><th>賣價</th><th class="k">履約價</th><th>買價</th><th>賣價</th><th>成交</th><th>IV</th><th>未平倉</th></tr></thead>
+    <tbody>${ks.map(k => { const pc = cells(P[k], 'put', k > O.S); return `<tr class="${k === atm ? 'atm' : ''}">${cells(C[k], 'call', k < O.S).join('')}<td class="k">${k}</td>${[pc[3], pc[4], pc[2], pc[1], pc[0]].join('')}</tr>` }).join('')}</tbody>`;
+  const wrap = $('#oChain').parentElement, row = $('#oChain tr.atm');
+  if (row && (O._chainKey !== O.sym + e.exp + near)){ O._chainKey = O.sym + e.exp + near; wrap.scrollTop = Math.max(0, row.offsetTop - wrap.clientHeight/2) }
+}
 function oLoadStrategy(id){ const st = OPT.find(s => s.id === id) || OPT[0]; O.strat = st.id; O.custom = false; O.legs = defaultLegs(st) }
 function oLoadSymbol(sym){
-  sym = (sym || '').trim().toUpperCase(); O.sym = sym;
+  sym = (sym || '').trim().toUpperCase(); O.sym = sym; O.chain = null; O.ei = 0;
   const r = DATA.find(x => x.symbol === sym);
   if (r && isNum(r.price)){
     O.S = r.price; O.q = isNum(r.divYield) ? r.divYield : 0;
@@ -1290,6 +1424,11 @@ function oLoadSymbol(sym){
       : `沒有選擇權報價資料，IV 暫用過去一年實際波動 ${isNum(r.vol) ? r.vol + '%' : '30%'}，建議改成券商顯示的 IV。`;
   }
   oLoadStrategy(O.strat);
+  fetchChain(sym).then(c => {
+    if (O.sym !== sym) return;
+    if (!c){ O.ivSrc = (O.ivSrc ? O.ivSrc + ' ' : '') + '這檔目前沒有選擇權報價（不在清單或沒有掛牌選擇權），權利金用理論價。'; if (!$('#optView').hidden) oHint(); return }
+    applyChain(c); if (!$('#optView').hidden) oRender();
+  });
 }
 function setView(v, sym){
   const opt = v === 'options';
@@ -1334,7 +1473,7 @@ function legEdit(e){
   priceLeg(l); O.custom = true; oTable();
   if (e.type === 'input'){ // keep the caret: refresh only this row's computed cells
     const tr = e.target.closest('tr'), th = l.type === 'stock' ? '' : theo(l).p.toFixed(2);
-    tr.querySelector('.th').textContent = th;
+    tr.querySelector('.th').innerHTML = legQuoteCell(l, l.type === 'stock' ? null : theo(l).p);
     const p = tr.querySelector('[data-f="prem"]'); if (p && p !== e.target){ p.value = l.prem.toFixed(2); p.classList.toggle('custom', !l.auto) }
     if (f === 'prem') e.target.classList.add('custom');
     oResults();
@@ -1345,6 +1484,17 @@ $('#oLegs').addEventListener('input', e => { if (e.target.tagName === 'INPUT') l
 $('#oLegs').addEventListener('focusout', e => { if (e.target.tagName === 'INPUT') setTimeout(() => { if (!$('#oLegs').contains(document.activeElement)) oLegsTable() }, 0) });
 $('#oLegs').addEventListener('click', e => { const d = e.target.dataset.del; if (d == null) return; O.legs.splice(+d, 1); O.custom = true; oTable(); oDetail() });
 $('#oAddLeg').onclick = () => { O.legs.push(priceLeg({type:'call', qty:1, K:Math.round(O.S/strikeStep(O.S))*strikeStep(O.S), prem:0, auto:true})); O.custom = true; oTable(); oDetail() };
+$('#oExp').addEventListener('change', e => { setExpiry(+e.target.value, false); oRender() });
+$('#oFillSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; O.fill = b.dataset.v;
+  try { localStorage.setItem('stocks.fill', O.fill) } catch {} for (const l of O.legs) priceLeg(l); oTable(); oDetail(); oChainRender() });
+$('#oNear').addEventListener('change', oChainRender);
+$('#oChain').addEventListener('click', e => {
+  const b = e.target.closest('button[data-add]'); if (!b) return;
+  const l = priceLeg({type:b.dataset.add, qty:+b.dataset.side, K:+b.dataset.k, prem:0, auto:true});
+  O.legs.push(l); O.custom = true; oTable(); oDetail();
+  toast(`已加入：${l.qty > 0 ? '買進' : '賣出'} ${O.sym} ${curExp().exp} ${l.K} ${l.type === 'call' ? '買權' : '賣權'} @ ${l.prem.toFixed(2)}`);
+  if (innerWidth < 900) $('#oDetail').scrollIntoView({behavior:'smooth', block:'start'});
+});
 $('#oTheo').onclick = () => { for (const l of O.legs){ l.auto = true; priceLeg(l) } oTable(); oDetail() };
 $('#oReset').onclick = () => { oLoadStrategy(O.strat); oTable(); oDetail() };
 let oRT; window.addEventListener('resize', () => { clearTimeout(oRT); oRT = setTimeout(() => { if (!$('#optView').hidden) oChart(analyze(O.legs)) }, 150) });

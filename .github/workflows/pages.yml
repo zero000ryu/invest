@@ -34,6 +34,13 @@ jobs:
           for f in stocks.json news.json; do if [ -f data/$f ]; then cp data/$f _site/data/; fi; done
           touch _site/.nojekyll
           ls -la _site _site/data
+      - name: Option chains from the options-data branch (if it exists yet)
+        run: |
+          mkdir -p _site/data/options
+          if git fetch --depth=1 origin options-data 2>/dev/null; then
+            git --work-tree=_site/data/options checkout FETCH_HEAD -- . && git reset -q
+          fi
+          ls _site/data/options | wc -l
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
