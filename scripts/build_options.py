@@ -15,7 +15,7 @@ and every expiry from one year out to MAX_DTE (LEAPS). All listed strikes are ke
 The workflow pushes data/options to the `options-data` branch as a single commit, so history does not grow,
 and the Pages deploy copies it next to the page. Yahoo Finance option quotes are delayed about 15 minutes.
 """
-import argparse, concurrent.futures as cf, datetime as dt, json, math, os, re, shutil, sys, time
+import argparse, concurrent.futures as cf, datetime as dt, json, math, os, re, shutil, sys, threading, time
 from zoneinfo import ZoneInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,6 +26,51 @@ WEEKLY_DAYS, MAX_WEEKLY = 21, 5   # near-term expiries
 MAX_DTE, MAX_EXP = 1100, 24        # LEAPS out to about three years
 INTRADAY_DTE = 45                  # refreshed every 30 minutes during the session
 NY = ZoneInfo('America/New_York')
+RATE = 8            # Yahoo requests per second across all threads; about 2,400 in a minute got rate limited
+COOLDOWN = 60       # seconds every thread waits after a "Too Many Requests"
+RETRIES = 5
+
+
+class Limiter:
+    """Spaces requests out across threads and pauses all of them after a rate-limit answer."""
+    def __init__(self, rate):
+        self.gap, self.lock, self.next, self.pause_until = 1 / rate, threading.Lock(), 0.0, 0.0
+
+    def wait(self):
+        with self.lock:
+            now = time.monotonic()
+            start = max(now, self.next, self.pause_until)
+            self.next = start + self.gap
+        time.sleep(max(0, start - time.monotonic()))
+
+    def cool_down(self):
+        with self.lock:
+            self.pause_until = max(self.pause_until, time.monotonic() + COOLDOWN)
+
+
+LIMIT = Limiter(RATE)
+
+
+def rate_limited(err):
+    return 'too many requests' in str(err).lower() or 'rate limit' in str(err).lower() or type(err).__name__ == 'YFRateLimitError'
+
+
+def call(fn, *args):
+    """One Yahoo request with pacing. Rate limits pause every thread and retry up to RETRIES times;
+    any other error is retried once after a short wait (a bad ticker must not stall the run)."""
+    other = 0
+    for attempt in range(RETRIES):
+        LIMIT.wait()
+        try:
+            return fn(*args)
+        except Exception as err:
+            if rate_limited(err) and attempt < RETRIES - 1:
+                LIMIT.cool_down()
+                continue
+            other += 1
+            if other > 1 or attempt == RETRIES - 1:
+                raise
+            time.sleep(2)
 
 
 def yf_symbol(t):
@@ -124,7 +169,7 @@ def update_ticker(t, intraday):
     import yfinance as yf
     tk = yf.Ticker(yf_symbol(t))
     today = dt.datetime.now(NY).date()
-    picked = pick_expiries(tk.options or (), today)
+    picked = pick_expiries(call(lambda: tk.options) or (), today)
     if not picked:
         return 0
     folder = os.path.join(OUT, t)
@@ -139,14 +184,13 @@ def update_ticker(t, intraday):
             if exp in old_by and os.path.exists(path):
                 entries.append({**old_by[exp], 'kind': kind})
             continue
-        for attempt in range(3):
-            try:
-                ch = tk.option_chain(exp)
-                break
-            except Exception:
-                if attempt == 2:
-                    raise
-                time.sleep(3 * (attempt + 1))
+        try:
+            ch = call(tk.option_chain, exp)
+        except Exception as err:  # keep this expiry's last file rather than lose it
+            print(f'  {t} {exp}: {err}', file=sys.stderr)
+            if exp in old_by and os.path.exists(path):
+                entries.append({**old_by[exp], 'kind': kind})
+            continue
         und = getattr(ch, 'underlying', None) or {}
         p = num(und.get('regularMarketPrice'))
         if p:
@@ -184,7 +228,7 @@ def main():
     g.add_argument('--all', action='store_true')
     g.add_argument('--intraday', action='store_true')
     g.add_argument('--only', default='')
-    ap.add_argument('--workers', type=int, default=6)
+    ap.add_argument('--workers', type=int, default=4)
     ap.add_argument('--force', action='store_true', help='run --intraday even when the market is closed')
     a = ap.parse_args()
 
