@@ -514,6 +514,14 @@ dialog[open]{animation:pop .18s ease-out}
       <label class="fld" title="期間內曾經達到目標的機率低於這個值的股票不列入"><span>最低達標機率 %</span><input id="alGoalMin" inputmode="decimal"></label>
       <label class="fld"><span>達標機率指</span><select id="alGoalKind"><option value="touch">期間內曾達標（達標就賣）</option><option value="end">到期時仍達標（抱到底）</option></select></label>
     </div>
+    <div class="goalbox" id="alRisk" data-on="1">
+      <span class="gh">風險限制（選填，空白代表不限）：避開高波動股、限制最大跌幅</span>
+      <label class="fld" title="年化波動高於這個值的股票不列入；美股大型股多在 20–35%"><span>最高年化波動 %</span><input id="alVolMax" inputmode="decimal" placeholder="例如 35"></label>
+      <label class="fld" title="你能接受的最大跌幅；會列出停損價"><span>最大跌幅 %</span><input id="alDdPct" inputmode="decimal" placeholder="例如 20"></label>
+      <label class="fld" title="期間內曾經跌超過最大跌幅的機率高於這個值的股票不列入"><span>跌破機率上限 %</span><input id="alDdProb" inputmode="decimal" placeholder="例如 30"></label>
+      <label class="fld" title="過去 5 年最大回檔超過這個值的股票不列入"><span>5 年最大回檔上限 %</span><input id="alMddMax" inputmode="decimal" placeholder="例如 40"></label>
+      <p class="note" style="grid-column:1/-1;margin:0" id="alRiskNote"></p>
+    </div>
     <label class="fld wide" id="alSymsWrap"><span>代號（空白或逗號分隔）</span><input id="alSyms" placeholder="AAPL MSFT NVDA VOO" spellcheck="false" style="text-transform:uppercase"></label>
   </div>
   <p class="hint">整股模式先把每檔的目標金額除以股價取整數，剩下的錢再一股一股補給離目標最遠、而且買得起的股票，讓剩餘現金最少。股價用最新資料（盤中為延遲約 15 分鐘的報價）；實際成交價會不同，也沒有算手續費與稅。</p>
@@ -2098,7 +2106,16 @@ $('#pfCsv').onclick = () => {
 // ---------- allocation: split an amount across stocks into share counts ----------
 const AL = Object.assign({amt:10000, cur:'USD', fx:32.5, frac:'whole', src:'sys', n:10, w:'score', cap:25, syms:'',
                           optPct:0, optMode:'bull', optSort:'score',
-                          goalOn:false, goalPct:30, goalM:12, goalBasis:'analyst', goalMin:30, goalKind:'touch'}, store.get('alloc', {}));
+                          goalOn:false, goalPct:30, goalM:12, goalBasis:'analyst', goalMin:30, goalKind:'touch',
+                          volMax:'', ddPct:'', ddProb:30, mddMax:''}, store.get('alloc', {}));
+// chance of falling `pct` percent at some point within `months`, from the stock's volatility and the chosen drift
+function dropProb(it, pct, months){
+  const s = Math.max(it.vol || it.iv || 30, 5)/100, T = months/12, sT = s*Math.sqrt(T), nu = goalDrift(it);
+  const d = -Math.log(1 - Math.min(pct, 95)/100);
+  return Math.min(1, ncdf((-d - nu*T)/sT) + Math.exp(-2*nu*d/(s*s))*ncdf((-d + nu*T)/sT));
+}
+const alMonths = () => AL.goalOn ? AL.goalM : 12;
+const numOr = v => v === '' || v == null || !isFinite(+v) || +v <= 0 ? null : +v;
 // probability that a stock gains goalPct within goalM months, from its own volatility and the chosen drift
 function goalDrift(it){ // expected log growth per year
   const sg = Math.max(it.vol || it.iv || 30, 5)/100, q = (it.divYield || 0)/100;
@@ -2126,6 +2143,11 @@ function alPick(){
   else if (AL.src === 'watch') pool = Object.keys(W).map(sy => DATA.find(it => it.symbol === sy)).filter(ok);
   else if (AL.src === 'screen') pool = filtered().filter(ok);
   else { const syms = [...new Set(AL.syms.toUpperCase().split(/[\s,，、;]+/).filter(Boolean))]; pool = syms.map(sy => DATA.find(it => it.symbol === sy)).filter(ok) }
+  const volMax = numOr(AL.volMax), dd = numOr(AL.ddPct), ddProb = numOr(AL.ddProb) ?? 100, mddMax = numOr(AL.mddMax);
+  if (volMax) pool = pool.filter(it => isNum(it.vol) && it.vol <= volMax);
+  if (mddMax) pool = pool.filter(it => isNum(it.maxDD) && -it.maxDD <= mddMax);
+  for (const it of pool) it._drop = dd ? dropProb(it, dd, alMonths()) : null;
+  if (dd) pool = pool.filter(it => it._drop*100 <= ddProb);
   for (const it of pool) it._goal = AL.goalOn ? goalProb(it) : null;
   if (AL.goalOn){
     const p = it => it._goal[AL.goalKind];
@@ -2174,6 +2196,11 @@ function alRender(){
   $('#alOptModeWrap').hidden = $('#alOptSortWrap').hidden = !(AL.optPct > 0);
   $('#alOptDteWrap').hidden = !(AL.optPct > 0) || AL.optMode === 'csp' || AL.goalOn;
   $('#alGoalOn').checked = !!AL.goalOn; $('#alGoal').dataset.on = AL.goalOn ? '1' : '0';
+  for (const [id, k] of [['alVolMax','volMax'],['alDdPct','ddPct'],['alDdProb','ddProb'],['alMddMax','mddMax']]) if (document.activeElement?.id !== id) $('#'+id).value = AL[k] ?? '';
+  { const v = numOr(AL.volMax), d = numOr(AL.ddPct), m = numOr(AL.mddMax), parts = [];
+    if (v) parts.push(`年化波動 ≤ ${v}%`); if (m) parts.push(`5 年最大回檔 ≤ ${m}%`);
+    if (d) parts.push(`${alMonths()} 個月內跌超過 ${d}% 的機率 ≤ ${numOr(AL.ddProb) ?? 100}%（${AL.goalBasis === 'analyst' ? '依分析師目標價' : AL.goalBasis === 'momentum' ? '依過去 1 年報酬' : '市場中性'}的假設）`);
+    $('#alRiskNote').textContent = parts.length ? '目前條件：' + parts.join('、') + '。期間跟著「預計時間」，沒開獲利目標時用 1 年；預期漲幅依據也共用上面的設定。' : '期間跟著「預計時間」，沒開獲利目標時用 1 年。'; }
   for (const [id, k] of [['alGoalPct','goalPct'],['alGoalMin','goalMin']]) if (document.activeElement?.id !== id) $('#'+id).value = AL[k];
   for (const [id, k] of [['alGoalM','goalM'],['alGoalBasis','goalBasis'],['alGoalKind','goalKind']]) $('#'+id).value = String(AL[k]);
   if (document.activeElement?.id !== 'alSyms') $('#alSyms').value = AL.syms;
@@ -2193,14 +2220,14 @@ function alRender(){
       return tile(`${AL.goalM} 個月賺 ${AL.goalPct}% 的機率`, t ? (a/t*100).toFixed(0) + '%' : '—', t ? `期間內曾達標；到期仍達標 ${(e/t*100).toFixed(0)}%；同期間曾跌 ${Math.min(AL.goalPct, 95)}% 的機率 ${(dn/t*100).toFixed(0)}%（依金額加權）` : '') })()
     : tile('加權系統評比／波動', `${isNum(wavg('sysScore')) ? wavg('sysScore').toFixed(0) : '—'}／${isNum(wavg('vol')) ? wavg('vol').toFixed(0) + '%' : '—'}`, '依投入金額加權'),
   ].join('');
-  const G = AL.goalOn;
-  $('#alTbl thead').innerHTML = `<tr><th>代號／名稱</th><th>系統評比</th>${G ? `<th>達標價</th><th>期間內達標</th><th>到期仍達標</th><th title="同一段期間內曾經下跌 ${Math.min(AL.goalPct, 95)}% 的機率">曾跌 ${Math.min(AL.goalPct, 95)}%</th>` : ''}<th>權重</th><th>目標金額</th><th>股價</th><th>股數</th><th>實際金額</th><th>實際占比</th><th>殖利率</th><th>風險</th></tr>`;
+  const G = AL.goalOn, DD = numOr(AL.ddPct), RISKCOLS = !!(DD || numOr(AL.volMax) || numOr(AL.mddMax));
+  $('#alTbl thead').innerHTML = `<tr><th>代號／名稱</th><th>系統評比</th>${G ? `<th>達標價</th><th>期間內達標</th><th>到期仍達標</th><th title="同一段期間內曾經下跌 ${Math.min(AL.goalPct, 95)}% 的機率">曾跌 ${Math.min(AL.goalPct, 95)}%</th>` : ''}${RISKCOLS ? `<th>年化波動</th><th>5年最大回檔</th>${DD ? `<th title="${alMonths()} 個月內曾跌超過 ${DD}% 的機率">跌破 ${DD}%</th><th title="現價 ×（1 − 最大跌幅）">停損價</th>` : ''}` : ''}<th>權重</th><th>目標金額</th><th>股價</th><th>股數</th><th>實際金額</th><th>實際占比</th><th>殖利率</th><th>風險</th></tr>`;
   $('#alTbl tbody').innerHTML = rows.length ? rows.map(r => `<tr>
     <td class="sym" data-open="${esc(r.it.symbol)}" style="cursor:pointer"><div class="symc">${avatar(r.it.symbol)}<div><b>${esc(r.it.symbol)}</b><span class="nm">${esc(r.it.name)}${r.it.sector ? ' · ' + esc(r.it.sector) : ''}</span></div></div></td>
-    <td>${fmt('sysScore', r.it.sysScore)}</td>${G && r.it._goal ? `<td>${usd$(r.it._goal.at)}</td><td><b>${(r.it._goal.touch*100).toFixed(0)}%</b></td><td>${(r.it._goal.end*100).toFixed(0)}%</td><td class="down">${(r.it._goal.down*100).toFixed(0)}%</td>` : G ? '<td colspan="4">—</td>' : ''}<td>${(r.w*100).toFixed(1)}%</td><td>${usd$(r.target)}</td><td>${usd$(r.it.price)}</td>
+    <td>${fmt('sysScore', r.it.sysScore)}</td>${G && r.it._goal ? `<td>${usd$(r.it._goal.at)}</td><td><b>${(r.it._goal.touch*100).toFixed(0)}%</b></td><td>${(r.it._goal.end*100).toFixed(0)}%</td><td class="down">${(r.it._goal.down*100).toFixed(0)}%</td>` : G ? '<td colspan="4">—</td>' : ''}${RISKCOLS ? `<td>${fmt('vol', r.it.vol)}</td><td>${fmt('maxDD', r.it.maxDD)}</td>${DD ? `<td class="down">${r.it._drop != null ? (r.it._drop*100).toFixed(0) + '%' : '—'}</td><td>${usd$(r.it.price*(1 - DD/100))}</td>` : ''}` : ''}<td>${(r.w*100).toFixed(1)}%</td><td>${usd$(r.target)}</td><td>${usd$(r.it.price)}</td>
     <td><b>${AL.frac === 'whole' ? r.sh : r.sh.toFixed(3)}</b></td><td>${usd$(r.amt)}</td><td>${spent ? (r.amt/usd*100).toFixed(1) + '%' : '—'}</td>
     <td>${fmt('divYield', r.it.divYield)}</td><td>${fmt('risk', r.it.risk)}</td></tr>`).join('')
-    : `<tr><td colspan="14" class="empty"><h2>沒有可配置的股票</h2>${AL.goalOn ? `沒有股票在 ${AL.goalM} 個月內賺 ${AL.goalPct}% 的機率達到 ${AL.goalMin}%。可以降低目標報酬、拉長時間、降低最低達標機率，或換預期漲幅依據。` : ''}${AL.src === 'watch' ? '觀察清單是空的，或觀察的股票沒有股價。' : AL.src === 'custom' ? '請輸入代號（要在每日資料裡）。' : '換個選股來源或放寬篩選條件。'}</td></tr>`;
+    : `<tr><td colspan="18" class="empty"><h2>沒有可配置的股票</h2>${RISKCOLS ? '風險限制可能太嚴格：可以放寬最高波動、最大跌幅或跌破機率上限。' : ''}${AL.goalOn ? `沒有股票在 ${AL.goalM} 個月內賺 ${AL.goalPct}% 的機率達到 ${AL.goalMin}%。可以降低目標報酬、拉長時間、降低最低達標機率，或換預期漲幅依據。` : ''}${AL.src === 'watch' ? '觀察清單是空的，或觀察的股票沒有股價。' : AL.src === 'custom' ? '請輸入代號（要在每日資料裡）。' : '換個選股來源或放寬篩選條件。'}</td></tr>`;
   const secs = {};
   for (const r of rows) if (r.amt > 0){ const k = r.it.sector || '其他'; secs[k] = (secs[k] || 0) + r.amt }
   const list = Object.entries(secs).sort((a, b) => b[1] - a[1]);
@@ -2210,8 +2237,10 @@ function alRender(){
 }
 const usd$ = v => !isNum(v) ? '—' : '$' + v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
 $('#alView').addEventListener('input', e => {
-  const map = {alAmt:'amt', alFx:'fx', alN:'n', alCap:'cap', alSyms:'syms', alOptPct:'optPct', alGoalPct:'goalPct', alGoalMin:'goalMin'}, k = map[e.target.id]; if (!k) return;
+  const map = {alAmt:'amt', alFx:'fx', alN:'n', alCap:'cap', alSyms:'syms', alOptPct:'optPct', alGoalPct:'goalPct', alGoalMin:'goalMin',
+               alVolMax:'volMax', alDdPct:'ddPct', alDdProb:'ddProb', alMddMax:'mddMax'}, k = map[e.target.id]; if (!k) return;
   if (k === 'syms') AL.syms = e.target.value;
+  else if (['volMax','ddPct','ddProb','mddMax'].includes(k)){ const v = e.target.value.trim(); if (v !== '' && !(+v >= 0)) return; AL[k] = v }
   else { const v = Number(e.target.value); if (e.target.value.trim() === '' || !isFinite(v) || v < 0) return; AL[k] = v }
   store.set('alloc', AL); alRender();
 });
