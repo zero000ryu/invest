@@ -497,12 +497,19 @@ dialog[open]{animation:pop .18s ease-out}
       <option value="equal">平均分配</option><option value="score">依系統評比加權（分數高的多買）</option>
       <option value="invvol">依風險（波動小的多買）</option><option value="mcap">依市值（大公司多買）</option></select></label>
     <label class="fld"><span>單檔上限 %</span><input id="alCap" inputmode="decimal"></label>
+    <label class="fld" title="投資金額中拿多少比例配置選擇權，0 代表不配置"><span>選擇權比例 %</span><input id="alOptPct" inputmode="decimal"></label>
+    <label class="fld" id="alOptModeWrap"><span>選擇權方式</span><select id="alOptMode"><option value="bull">買買權（看漲，最多賠權利金）</option><option value="csp">賣賣權（收租，需現金擔保）</option></select></label>
+    <label class="fld" id="alOptSortWrap"><span>每檔挑選合約</span><select id="alOptSort"><option value="score">綜合分數最高</option><option value="dbl">翻倍機率最高（買方）</option></select></label>
     <label class="fld wide" id="alSymsWrap"><span>代號（空白或逗號分隔）</span><input id="alSyms" placeholder="AAPL MSFT NVDA VOO" spellcheck="false" style="text-transform:uppercase"></label>
   </div>
   <p class="hint">整股模式先把每檔的目標金額除以股價取整數，剩下的錢再一股一股補給離目標最遠、而且買得起的股票，讓剩餘現金最少。股價用最新資料（盤中為延遲約 15 分鐘的報價）；實際成交價會不同，也沒有算手續費與稅。</p>
 </section>
 <section class="stats" id="alStats" aria-label="配置摘要"></section>
 <div class="table-wrap"><table id="alTbl" class="ptbl"><thead></thead><tbody></tbody></table></div>
+<section id="alOptSec" hidden style="margin-top:12px" aria-label="選擇權配置">
+  <div class="viewbar"><span class="count" id="alOptNote"></span></div>
+  <div class="table-wrap"><table id="alOptTbl" class="ptbl"><thead></thead><tbody></tbody></table></div>
+</section>
 <section class="panel" style="margin-top:12px" aria-label="產業分布">
   <h3 class="sec">產業分布</h3>
   <div class="secbar" id="alSecBar"></div><div class="seclegend" id="alSecLegend"></div>
@@ -1345,8 +1352,8 @@ const O = {sym:'', S:100, iv:30, dte:30, r:4, q:0, ev:30, mu:4, mood:'', strat:'
 const CH = {};
 const fetchChain = sym => CH[sym] ||= fetch(`data/options/${encodeURIComponent(sym)}/index.json`, {cache:'no-cache'})
   .then(r => r.ok ? r.json() : null).catch(() => null);
-function loadExpiry(e){ // one file per expiry, downloaded when first selected
-  return e._p ||= fetch(`data/options/${encodeURIComponent(O.chain.symbol)}/${e.exp}.json`, {cache:'no-cache'})
+function loadExpiry(e, sym = O.chain.symbol){ // one file per expiry, downloaded when first selected
+  return e._p ||= fetch(`data/options/${encodeURIComponent(sym)}/${e.exp}.json`, {cache:'no-cache'})
     .then(r => r.ok ? r.json() : null).then(j => { if (j){ e.calls = j.calls; e.puts = j.puts; e.price = j.price; e.asOf = j.asOf } return e })
     .catch(() => e);
 }
@@ -2035,7 +2042,8 @@ $('#pfCsv').onclick = () => {
 
 
 // ---------- allocation: split an amount across stocks into share counts ----------
-const AL = Object.assign({amt:10000, cur:'USD', fx:32.5, frac:'whole', src:'sys', n:10, w:'score', cap:25, syms:''}, store.get('alloc', {}));
+const AL = Object.assign({amt:10000, cur:'USD', fx:32.5, frac:'whole', src:'sys', n:10, w:'score', cap:25, syms:'',
+                          optPct:0, optMode:'bull', optSort:'score'}, store.get('alloc', {}));
 const SEC_COLORS = ['#12795f','#3b6fd8','#c8901e','#8b5cf6','#d33a2f','#0e9aa7','#e07b39','#6b7f2a','#b04a8f','#5d6c69','#2f5f9a','#9a6b4f'];
 function alPick(){
   const ok = it => it && isNum(it.price) && it.price > 0 && !it.placeholder;
@@ -2061,7 +2069,8 @@ function alWeights(list){
   return w;
 }
 function alAllocate(){
-  const usd = AL.cur === 'TWD' ? AL.amt/Math.max(AL.fx, .01) : AL.amt;
+  const total = AL.cur === 'TWD' ? AL.amt/Math.max(AL.fx, .01) : AL.amt;
+  const optUsd = total*Math.min(Math.max(AL.optPct, 0), 100)/100, usd = total - optUsd; // usd: the stock part
   const list = alPick(), w = alWeights(list), whole = AL.frac === 'whole';
   const rows = list.map((it, i) => { const target = usd*w[i];
     const sh = whole ? Math.floor(target/it.price) : Math.floor(target/it.price*1000)/1000;
@@ -2078,11 +2087,12 @@ function alAllocate(){
     }
   }
   for (const r of rows) r.amt = r.sh*r.it.price;
-  return {usd, rows, cash};
+  return {usd, total, optUsd, rows, cash};
 }
 function alRender(){
-  for (const [id, k] of [['alAmt','amt'],['alFx','fx'],['alN','n'],['alCap','cap']]) if (document.activeElement?.id !== id) $('#'+id).value = AL[k];
-  for (const [id, k] of [['alCur','cur'],['alFrac','frac'],['alSrc','src'],['alW','w']]) $('#'+id).value = AL[k];
+  for (const [id, k] of [['alAmt','amt'],['alFx','fx'],['alN','n'],['alCap','cap'],['alOptPct','optPct']]) if (document.activeElement?.id !== id) $('#'+id).value = AL[k];
+  for (const [id, k] of [['alCur','cur'],['alFrac','frac'],['alSrc','src'],['alW','w'],['alOptMode','optMode'],['alOptSort','optSort']]) $('#'+id).value = AL[k];
+  $('#alOptModeWrap').hidden = $('#alOptSortWrap').hidden = !(AL.optPct > 0);
   if (document.activeElement?.id !== 'alSyms') $('#alSyms').value = AL.syms;
   $('#alFxWrap').hidden = AL.cur !== 'TWD';
   $('#alSymsWrap').hidden = AL.src !== 'custom';
@@ -2092,8 +2102,8 @@ function alRender(){
   const div = rows.reduce((a, r) => a + (isNum(r.it.divYield) ? r.amt*r.it.divYield/100 : 0), 0);
   const tile = (k, v, sub = '') => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="sub" style="font-size:12px;color:var(--muted)">${sub}</div>` : ''}</div>`;
   $('#alStats').innerHTML = [
-    tile('實際買進', usd ? usd$(spent) : '—', `${rows.filter(r => r.sh > 0).length} 檔，占 ${usd ? (spent/usd*100).toFixed(1) : 0}%${tw(spent)}`),
-    tile('剩餘現金', usd$(cash), tw(cash)),
+    tile(AL.optPct > 0 ? '股票買進' : '實際買進', usd ? usd$(spent) : '—', `${rows.filter(r => r.sh > 0).length} 檔，占股票預算 ${usd ? (spent/usd*100).toFixed(1) : 0}%${tw(spent)}`),
+    tile(AL.optPct > 0 ? '股票剩餘現金' : '剩餘現金', usd$(cash), tw(cash)),
     tile('預估年股息', usd$(div), spent ? `殖利率 ${(div/spent*100).toFixed(2)}%` : ''),
     tile('加權系統評比／波動', `${isNum(wavg('sysScore')) ? wavg('sysScore').toFixed(0) : '—'}／${isNum(wavg('vol')) ? wavg('vol').toFixed(0) + '%' : '—'}`, '依投入金額加權'),
   ].join('');
@@ -2108,17 +2118,18 @@ function alRender(){
   for (const r of rows) if (r.amt > 0){ const k = r.it.sector || '其他'; secs[k] = (secs[k] || 0) + r.amt }
   const list = Object.entries(secs).sort((a, b) => b[1] - a[1]);
   $('#alSecBar').innerHTML = list.map(([k, v], i) => `<i style="width:${v/spent*100}%;background:${SEC_COLORS[i % SEC_COLORS.length]}" title="${esc(k)} ${(v/spent*100).toFixed(1)}%"></i>`).join('');
+  alOptRender(rows);
   $('#alSecLegend').innerHTML = list.map(([k, v], i) => `<span style="--c:${SEC_COLORS[i % SEC_COLORS.length]}">${esc(k)} ${(v/spent*100).toFixed(1)}%</span>`).join('');
 }
 const usd$ = v => !isNum(v) ? '—' : '$' + v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
 $('#alView').addEventListener('input', e => {
-  const map = {alAmt:'amt', alFx:'fx', alN:'n', alCap:'cap', alSyms:'syms'}, k = map[e.target.id]; if (!k) return;
+  const map = {alAmt:'amt', alFx:'fx', alN:'n', alCap:'cap', alSyms:'syms', alOptPct:'optPct'}, k = map[e.target.id]; if (!k) return;
   if (k === 'syms') AL.syms = e.target.value;
   else { const v = Number(e.target.value); if (e.target.value.trim() === '' || !isFinite(v) || v < 0) return; AL[k] = v }
   store.set('alloc', AL); alRender();
 });
 $('#alView').addEventListener('change', e => {
-  const map = {alCur:'cur', alFrac:'frac', alSrc:'src', alW:'w'}, k = map[e.target.id]; if (!k) return;
+  const map = {alCur:'cur', alFrac:'frac', alSrc:'src', alW:'w', alOptMode:'optMode', alOptSort:'optSort'}, k = map[e.target.id]; if (!k) return;
   AL[k] = e.target.value; store.set('alloc', AL); alRender();
 });
 $('#alTbl').addEventListener('click', e => { const c = e.target.closest('[data-open]'); if (c) openDetail(c.dataset.open) });
@@ -2127,7 +2138,9 @@ $('#alCsv').onclick = () => {
   const cell = v => v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
   const lines = [['代號','名稱','產業','系統評比','權重(%)','目標金額(USD)','股價','股數','實際金額(USD)'],
     ...rows.map(r => [r.it.symbol, r.it.name, r.it.sector || '', r.it.sysScore ?? '', (r.w*100).toFixed(2), r.target.toFixed(2), r.it.price, r.sh, r.amt.toFixed(2)]),
-    [], ['剩餘現金(USD)', cash.toFixed(2)]];
+    [], ['剩餘現金(USD)', cash.toFixed(2)],
+    ...(AL_OPT.rows.length ? [[], ['選擇權', AL.optMode === 'csp' ? '賣出賣權' : '買進買權'], ['代號','到期日','履約價','類型','每口權利金','口數','占用金額(USD)','Delta 約當股數','獲利機率(%)'],
+      ...AL_OPT.rows.filter(o => o.n > 0).map(o => [o.it.symbol, o.c.exp, o.c.K, o.c.type === 'call' ? '買權' : '賣權', o.c.prem.toFixed(2), o.n, o.used.toFixed(2), Math.round(o.n*100*o.c.d), (o.c.pop*100).toFixed(0)])] : [])];
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.map(r => r.map(cell).join(',')).join('\r\n')], {type:'text/csv'}));
   a.download = `資金配置-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -2140,6 +2153,63 @@ $('#alRecord').onclick = () => {
     date:today(), qty:r.sh, price:r.it.price, fee:0, note:'資金配置'});
   savePF(); toast(`已記錄 ${buys.length} 筆買進到我的持股`);
 };
+
+// ---------- allocation: the option part ----------
+let AL_OPT = {rows: []}, alOptToken = 0;
+// score a symbol's contracts with the options page's rules, under that symbol's own price and volatility
+function withSym(it, chain, fn){
+  const keep = {S:O.S, q:O.q, iv:O.iv, ev:O.ev, sym:O.sym, chain:O.chain};
+  Object.assign(O, {S:it.price, q:isNum(it.divYield) ? it.divYield : 0, iv:it.iv || it.vol || 30, ev:it.vol || it.iv || 30, sym:it.symbol, chain});
+  try { return fn() } finally { Object.assign(O, keep) }
+}
+async function bestContract(it, mode, sortBy){
+  const chain = await fetchChain(it.symbol); if (!chain || !chain.expiries) return null;
+  const m = SUG[mode], ents = chain.expiries.filter(e => { const d = dteOf(e.exp); return d >= m.dte[0] && d <= m.dte[1] });
+  await Promise.all(ents.map(e => loadExpiry(e, it.symbol)));
+  return withSym(it, chain, () => {
+    const c = [];
+    for (const e of ents) if (e.calls) for (const r of e[sideKey(m.type)]){ const x = scoreContract(mode, e, r); if (x) c.push(x) }
+    c.sort(sortBy === 'dbl' && m.side > 0 ? (a, b) => b.dbl - a.dbl || b.score - a.score : (a, b) => b.score - a.score);
+    return c[0] || null;
+  });
+}
+async function alOptRender(stockRows){
+  const sec = $('#alOptSec'), token = ++alOptToken;
+  if (!(AL.optPct > 0) || !stockRows.length){ sec.hidden = true; AL_OPT = {rows: []}; return }
+  sec.hidden = false;
+  const {optUsd} = alAllocate(), mode = AL.optMode, sell = mode === 'csp';
+  $('#alOptNote').textContent = `選擇權預算 ${usd$(optUsd)}：讀取各檔報價中…`;
+  const picks = await Promise.all(stockRows.map(r => bestContract(r.it, mode, AL.optSort)));
+  if (token !== alOptToken) return;
+  // per contract: buyers pay the ask, sellers set aside strike x 100 less the premium received
+  const rows = stockRows.map((r, i) => { const c = picks[i]; if (!c) return {it:r.it, w:r.w, c:null, n:0, used:0};
+    const per = sell ? (c.K - c.prem)*100 : c.prem*100, target = optUsd*r.w;
+    return {it:r.it, w:r.w, c, per, target, n:Math.floor(target/per)} });
+  const priced = rows.filter(o => o.c), wsum = priced.reduce((a, o) => a + o.w, 0) || 1;
+  for (const o of priced){ o.target = optUsd*o.w/wsum; o.n = Math.floor(o.target/o.per) } // stocks without options give their share to the rest
+  let left = optUsd - priced.reduce((a, o) => a + o.n*o.per, 0);
+  for (let guard = 0; guard < 1000; guard++){ // add one contract at a time where it is furthest below target
+    const fits = priced.filter(o => o.per <= left + 1e-9 && (o.n + 1)*o.per <= o.target*1.5 + 1e-9);
+    if (!fits.length) break;
+    const o = fits.sort((x, y) => (y.target - y.n*y.per)/y.target - (x.target - x.n*x.per)/x.target)[0];
+    o.n += 1; left -= o.per;
+  }
+  for (const o of rows) o.used = o.c ? o.n*o.per : 0;
+  AL_OPT = {rows, left};
+  const used = rows.reduce((a, o) => a + o.used, 0), deltaSh = rows.reduce((a, o) => a + (o.c ? o.n*100*o.c.d*(sell ? -1 : 1) : 0), 0);
+  const premium = rows.reduce((a, o) => a + (o.c ? o.n*o.c.prem*100 : 0), 0);
+  const none = rows.filter(o => !o.c).map(o => o.it.symbol), zero = priced.filter(o => !o.n).map(o => o.it.symbol);
+  $('#alOptNote').innerHTML = `選擇權預算 ${usd$(optUsd)}：${sell ? `擔保現金 ${usd$(used)}，收到權利金 ${usd$(premium)}` : `權利金支出 ${usd$(used)}（最多虧損這麼多）`}，剩 ${usd$(optUsd - used)}；
+    Delta 約當 ${Math.round(deltaSh).toLocaleString()} 股。${none.length ? `${none.map(esc).join('、')} 沒有合適的合約。` : ''}${zero.length ? `${zero.map(esc).join('、')} 預算不夠買一口（每口 = 100 股）。` : ''}`;
+  $('#alOptTbl thead').innerHTML = `<tr><th>代號</th><th class="l">合約</th><th>${sell ? "每口擔保" : "每口成本"}</th><th>口數</th><th>${sell ? '擔保現金' : '權利金支出'}</th><th>Delta</th><th>約當股數</th><th>${sell ? '不被履約' : '獲利機率'}</th>${sell ? '<th>年化收益</th>' : '<th>翻倍機率</th>'}<th>分數</th></tr>`;
+  $('#alOptTbl tbody').innerHTML = rows.map(o => o.c ? `<tr>
+    <td class="sym" data-open="${esc(o.it.symbol)}" style="cursor:pointer"><div class="symc">${avatar(o.it.symbol)}<div><b>${esc(o.it.symbol)}</b><span class="nm">股價 ${usd$(o.it.price)}</span></div></div></td>
+    <td class="l"><b>${o.c.exp.slice(2).replace(/-/g, '/')} $${o.c.K} ${o.c.type === 'call' ? '買權' : '賣權'}</b><br><small class="muted">${KIND[o.c.kind] || ''}・${o.c.dte} 天・${sell ? '賣出' : '買進'} $${o.c.prem.toFixed(2)}</small></td>
+    <td>${usd$(o.per)}</td><td><b>${o.n}</b></td><td>${usd$(o.used)}</td><td>${o.c.d.toFixed(2)}</td><td>${Math.round(o.n*100*o.c.d*(sell ? -1 : 1)).toLocaleString()}</td>
+    <td>${(o.c.pop*100).toFixed(0)}%</td><td>${sell ? (o.c.yld*100).toFixed(1) + '%' : (o.c.dbl*100).toFixed(0) + '%'}</td><td>${o.c.score}</td></tr>`
+    : `<tr><td class="sym"><b>${esc(o.it.symbol)}</b></td><td class="l" colspan="9"><span class="muted">沒有符合條件的合約（沒有報價、流動性不足或 Delta 不在範圍內）</span></td></tr>`).join('');
+}
+$('#alOptTbl').addEventListener('click', e => { const c = e.target.closest('[data-open]'); if (c) openDetail(c.dataset.open) });
 // ---------- boot ----------
 $('#btnUpdown').onclick = () => savePref('updown', PREF.updown === 'us' ? 'tw' : 'us');
 $('#btnTheme').onclick = () => savePref('theme', {auto:'light', light:'dark', dark:'auto'}[PREF.theme]);
