@@ -318,6 +318,18 @@ textarea{border:1px solid var(--line);background:var(--paper);border-radius:8px;
 .scard .chips2 i{font-style:normal;font-size:11px;border-radius:6px;padding:1px 6px;background:var(--panel);border:1px solid var(--line)}
 .scard .chips2 i.g{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
 .scard .chips2 i.b{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+
+/* 資金配置 */
+.al-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.al-form .fld input,.al-form .fld select{width:100%}
+.al-form .wide{grid-column:span 2}
+.al-form textarea{min-height:38px}
+.secbar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin:6px 0}
+.secbar i{display:block;height:100%}
+.seclegend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.seclegend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:var(--c);vertical-align:-1px}
+.al-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+@media (max-width:900px){ .al-form{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:720px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stat .v{font-size:18px}
@@ -419,7 +431,7 @@ dialog[open]{animation:pop .18s ease-out}
     <div class="titles"><h1>美股篩選投資</h1><span class="asof" id="asof"></span></div>
   </div>
   <div class="seg views" id="viewSeg" role="tablist" aria-label="功能">
-    <button data-v="screen" aria-pressed="true">股票篩選</button><button data-v="options">選擇權策略</button><button data-v="portfolio">我的持股</button>
+    <button data-v="screen" aria-pressed="true">股票篩選</button><button data-v="options">選擇權策略</button><button data-v="portfolio">我的持股</button><button data-v="alloc">資金配置</button>
   </div>
   <div class="actions">
     <button class="btn" id="btnImport" title="匯入自己的資料（CSV 或 JSON）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><span class="lbl">匯入</span></button>
@@ -470,6 +482,37 @@ dialog[open]{animation:pop .18s ease-out}
   <ul class="news" id="wNews"></ul>
 </section>
 </div>
+<section id="alView" hidden aria-label="資金配置">
+<section class="panel" aria-label="配置條件">
+  <div class="al-form">
+    <label class="fld"><span>投資金額</span><input id="alAmt" inputmode="decimal" placeholder="例如 10000"></label>
+    <label class="fld"><span>幣別</span><select id="alCur"><option value="USD">美元 USD</option><option value="TWD">新台幣 TWD</option></select></label>
+    <label class="fld" id="alFxWrap"><span>匯率（1 美元 = ? 台幣）</span><input id="alFx" inputmode="decimal"></label>
+    <label class="fld"><span>股數</span><select id="alFrac"><option value="whole">整股（無條件捨去）</option><option value="frac">零股（小數股，券商需支援）</option></select></label>
+    <label class="fld"><span>選股來源</span><select id="alSrc">
+      <option value="sys">系統評比「買進」以上，分數高的優先</option><option value="watch">我的觀察清單</option>
+      <option value="screen">「股票篩選」目前的結果</option><option value="custom">自己輸入代號</option></select></label>
+    <label class="fld"><span>最多幾檔</span><input id="alN" inputmode="numeric"></label>
+    <label class="fld"><span>配置方式</span><select id="alW">
+      <option value="equal">平均分配</option><option value="score">依系統評比加權（分數高的多買）</option>
+      <option value="invvol">依風險（波動小的多買）</option><option value="mcap">依市值（大公司多買）</option></select></label>
+    <label class="fld"><span>單檔上限 %</span><input id="alCap" inputmode="decimal"></label>
+    <label class="fld wide" id="alSymsWrap"><span>代號（空白或逗號分隔）</span><input id="alSyms" placeholder="AAPL MSFT NVDA VOO" spellcheck="false" style="text-transform:uppercase"></label>
+  </div>
+  <p class="hint">整股模式先把每檔的目標金額除以股價取整數，剩下的錢再一股一股補給離目標最遠、而且買得起的股票，讓剩餘現金最少。股價用最新資料（盤中為延遲約 15 分鐘的報價）；實際成交價會不同，也沒有算手續費與稅。</p>
+</section>
+<section class="stats" id="alStats" aria-label="配置摘要"></section>
+<div class="table-wrap"><table id="alTbl" class="ptbl"><thead></thead><tbody></tbody></table></div>
+<section class="panel" style="margin-top:12px" aria-label="產業分布">
+  <h3 class="sec">產業分布</h3>
+  <div class="secbar" id="alSecBar"></div><div class="seclegend" id="alSecLegend"></div>
+  <div class="al-actions">
+    <button class="btn sm" id="alCsv">下載 CSV</button>
+    <button class="btn sm primary" id="alRecord" title="把這份配置當成今天以現價買進，寫進「我的持股」">記錄到我的持股</button>
+  </div>
+</section>
+<p class="disclaimer">配置只依你選的規則計算股數，不代表推薦這些股票；請自行評估風險，並確認券商的最低交易單位、零股規則與手續費。<b>僅供研究與學習，不構成投資建議。</b></p>
+</section>
 <section id="pfView" hidden aria-label="我的持股">
 <section class="stats pf-stats" id="pfStats" aria-label="持股摘要"></section>
 <section class="panel" aria-label="新增交易">
@@ -1158,6 +1201,7 @@ function loadQuotes(){
     $('#asof').textContent += ` · 盤中報價 ${t}（延遲約 15 分鐘）`;
     render();
     if (!$('#pfView').hidden) pfRender();
+    if (!$('#alView').hidden) alRender();
   }).catch(() => {});
 }
 function loadItems(items, meta, label){
@@ -1169,6 +1213,7 @@ function loadItems(items, meta, label){
   update();
   if (!$('#optView').hidden){ oLoadSymbol(O.sym); oRender() }
   if (!$('#pfView').hidden) pfRender();
+  if (!$('#alView').hidden) alRender();
 }
 $('#btnImport').onclick = () => $('#file').click();
 $('#file').onchange = async e => {
@@ -1738,10 +1783,11 @@ function oLoadSymbol(sym){
 }
 function setView(v, sym){
   const opt = v === 'options';
-  $('#screenView').hidden = v !== 'screen'; $('#optView').hidden = !opt; $('#pfView').hidden = v !== 'portfolio';
+  $('#screenView').hidden = v !== 'screen'; $('#optView').hidden = !opt; $('#pfView').hidden = v !== 'portfolio'; $('#alView').hidden = v !== 'alloc';
   for (const b of document.querySelectorAll('#viewSeg button')) b.setAttribute('aria-pressed', b.dataset.v === v);
   $('#btnExport').hidden = v !== 'screen';
   if (v === 'portfolio') pfRender();
+  if (v === 'alloc') alRender();
   if (opt){
     if (sym != null && sym !== O.sym) oLoadSymbol(sym);
     else if (!O.legs.length) oLoadSymbol(O.sym || (DATA.find(x => x.symbol === 'SPY') ? 'SPY' : DATA[0]?.symbol || ''));
@@ -1752,11 +1798,12 @@ function route(){
   const m = location.hash.match(/^#options(?:=([A-Za-z.\-]+))?/);
   if ($('#dlg').open) $('#dlg').close();
   if (location.hash === '#portfolio') return setView('portfolio');
+  if (location.hash === '#alloc') return setView('alloc');
   setView(m ? 'options' : 'screen', m && m[1] ? m[1].toUpperCase() : null);
 }
 window.addEventListener('hashchange', route);
 $('#viewSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return;
-  location.hash = b.dataset.v === 'options' ? 'options' + (O.sym ? '=' + O.sym : '') : b.dataset.v === 'portfolio' ? 'portfolio' : '' };
+  location.hash = b.dataset.v === 'options' ? 'options' + (O.sym ? '=' + O.sym : '') : b.dataset.v === 'portfolio' ? 'portfolio' : b.dataset.v === 'alloc' ? 'alloc' : '' };
 $('#oSym').addEventListener('change', e => { const v = e.target.value.trim().toUpperCase(); if (v) location.hash = 'options=' + v });
 $('#optView').addEventListener('input', e => {
   const k = e.target.dataset.k; if (!k) return;
@@ -1962,6 +2009,113 @@ $('#pfCsv').onclick = () => {
   a.download = `持股-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
+
+// ---------- allocation: split an amount across stocks into share counts ----------
+const AL = Object.assign({amt:10000, cur:'USD', fx:32.5, frac:'whole', src:'sys', n:10, w:'score', cap:25, syms:''}, store.get('alloc', {}));
+const SEC_COLORS = ['#12795f','#3b6fd8','#c8901e','#8b5cf6','#d33a2f','#0e9aa7','#e07b39','#6b7f2a','#b04a8f','#5d6c69','#2f5f9a','#9a6b4f'];
+function alPick(){
+  const ok = it => it && isNum(it.price) && it.price > 0 && !it.placeholder;
+  const n = Math.max(1, Math.min(100, Math.round(AL.n) || 10));
+  if (AL.src === 'sys') return DATA.filter(it => ok(it) && it.type === 'stock' && isNum(it.sysScore) && it.sysScore >= 62).sort((a, b) => b.sysScore - a.sysScore).slice(0, n);
+  if (AL.src === 'watch') return Object.keys(W).map(sy => DATA.find(it => it.symbol === sy)).filter(ok).slice(0, n);
+  if (AL.src === 'screen') return filtered().filter(ok).slice(0, n);
+  const syms = [...new Set(AL.syms.toUpperCase().split(/[\s,，、;]+/).filter(Boolean))];
+  return syms.map(sy => DATA.find(it => it.symbol === sy)).filter(ok).slice(0, n);
+}
+function alWeights(list){
+  const raw = list.map(it => AL.w === 'score' ? Math.max((it.sysScore ?? 50) - 40, 1)
+    : AL.w === 'invvol' ? 1/Math.max(it.vol || 30, 5) : AL.w === 'mcap' ? Math.max(it.mcap || 1, .1) : 1);
+  let w = raw.map(x => x/raw.reduce((a, b) => a + b, 0));
+  const cap = Math.max(AL.cap, 100/Math.max(list.length, 1))/100; // a cap below 1/n cannot be met
+  for (let round = 0; round < 50; round++){ // cap, then hand the excess to the uncapped names
+    const over = w.map(x => x > cap + 1e-9);
+    if (!over.some(Boolean)) break;
+    const excess = w.reduce((a, x, i) => a + (over[i] ? x - cap : 0), 0);
+    const free = w.reduce((a, x, i) => a + (over[i] ? 0 : x), 0);
+    w = w.map((x, i) => over[i] ? cap : free ? x + excess*x/free : x);
+  }
+  return w;
+}
+function alAllocate(){
+  const usd = AL.cur === 'TWD' ? AL.amt/Math.max(AL.fx, .01) : AL.amt;
+  const list = alPick(), w = alWeights(list), whole = AL.frac === 'whole';
+  const rows = list.map((it, i) => { const target = usd*w[i];
+    const sh = whole ? Math.floor(target/it.price) : Math.floor(target/it.price*1000)/1000;
+    return {it, w:w[i], target, sh} });
+  let cash = usd - rows.reduce((a, r) => a + r.sh*r.it.price, 0);
+  if (whole){ // spend what is left one share at a time on whoever is furthest below target
+    const capUsd = usd*Math.max(AL.cap, 100/Math.max(rows.length, 1))/100;
+    for (let guard = 0; guard < 10000; guard++){
+      const fits = rows.filter(r => r.it.price <= cash + 1e-9 && (r.sh + 1)*r.it.price <= capUsd + 1e-9);
+      if (!fits.length) break;
+      const gap = r => (r.target - r.sh*r.it.price)/r.target; // how far below target, as a share of it
+      const cand = fits.sort((x, y) => gap(y) - gap(x))[0];
+      cand.sh += 1; cash -= cand.it.price;
+    }
+  }
+  for (const r of rows) r.amt = r.sh*r.it.price;
+  return {usd, rows, cash};
+}
+function alRender(){
+  for (const [id, k] of [['alAmt','amt'],['alFx','fx'],['alN','n'],['alCap','cap']]) if (document.activeElement?.id !== id) $('#'+id).value = AL[k];
+  for (const [id, k] of [['alCur','cur'],['alFrac','frac'],['alSrc','src'],['alW','w']]) $('#'+id).value = AL[k];
+  if (document.activeElement?.id !== 'alSyms') $('#alSyms').value = AL.syms;
+  $('#alFxWrap').hidden = AL.cur !== 'TWD';
+  $('#alSymsWrap').hidden = AL.src !== 'custom';
+  const {usd, rows, cash} = alAllocate(), spent = usd - cash;
+  const tw = v => AL.cur === 'TWD' ? `（NT$${Math.round(v*AL.fx).toLocaleString()}）` : '';
+  const wavg = k => { let s = 0, t = 0; for (const r of rows) if (isNum(r.it[k]) && r.amt > 0){ s += r.it[k]*r.amt; t += r.amt } return t ? s/t : null };
+  const div = rows.reduce((a, r) => a + (isNum(r.it.divYield) ? r.amt*r.it.divYield/100 : 0), 0);
+  const tile = (k, v, sub = '') => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="sub" style="font-size:12px;color:var(--muted)">${sub}</div>` : ''}</div>`;
+  $('#alStats').innerHTML = [
+    tile('實際買進', usd ? usd$(spent) : '—', `${rows.filter(r => r.sh > 0).length} 檔，占 ${usd ? (spent/usd*100).toFixed(1) : 0}%${tw(spent)}`),
+    tile('剩餘現金', usd$(cash), tw(cash)),
+    tile('預估年股息', usd$(div), spent ? `殖利率 ${(div/spent*100).toFixed(2)}%` : ''),
+    tile('加權系統評比／波動', `${isNum(wavg('sysScore')) ? wavg('sysScore').toFixed(0) : '—'}／${isNum(wavg('vol')) ? wavg('vol').toFixed(0) + '%' : '—'}`, '依投入金額加權'),
+  ].join('');
+  $('#alTbl thead').innerHTML = '<tr><th>代號／名稱</th><th>系統評比</th><th>權重</th><th>目標金額</th><th>股價</th><th>股數</th><th>實際金額</th><th>實際占比</th><th>殖利率</th><th>風險</th></tr>';
+  $('#alTbl tbody').innerHTML = rows.length ? rows.map(r => `<tr>
+    <td class="sym" data-open="${esc(r.it.symbol)}" style="cursor:pointer"><div class="symc">${avatar(r.it.symbol)}<div><b>${esc(r.it.symbol)}</b><span class="nm">${esc(r.it.name)}${r.it.sector ? ' · ' + esc(r.it.sector) : ''}</span></div></div></td>
+    <td>${fmt('sysScore', r.it.sysScore)}</td><td>${(r.w*100).toFixed(1)}%</td><td>${usd$(r.target)}</td><td>${usd$(r.it.price)}</td>
+    <td><b>${AL.frac === 'whole' ? r.sh : r.sh.toFixed(3)}</b></td><td>${usd$(r.amt)}</td><td>${spent ? (r.amt/usd*100).toFixed(1) + '%' : '—'}</td>
+    <td>${fmt('divYield', r.it.divYield)}</td><td>${fmt('risk', r.it.risk)}</td></tr>`).join('')
+    : `<tr><td colspan="10" class="empty"><h2>沒有可配置的股票</h2>${AL.src === 'watch' ? '觀察清單是空的，或觀察的股票沒有股價。' : AL.src === 'custom' ? '請輸入代號（要在每日資料裡）。' : '換個選股來源或放寬篩選條件。'}</td></tr>`;
+  const secs = {};
+  for (const r of rows) if (r.amt > 0){ const k = r.it.sector || '其他'; secs[k] = (secs[k] || 0) + r.amt }
+  const list = Object.entries(secs).sort((a, b) => b[1] - a[1]);
+  $('#alSecBar').innerHTML = list.map(([k, v], i) => `<i style="width:${v/spent*100}%;background:${SEC_COLORS[i % SEC_COLORS.length]}" title="${esc(k)} ${(v/spent*100).toFixed(1)}%"></i>`).join('');
+  $('#alSecLegend').innerHTML = list.map(([k, v], i) => `<span style="--c:${SEC_COLORS[i % SEC_COLORS.length]}">${esc(k)} ${(v/spent*100).toFixed(1)}%</span>`).join('');
+}
+const usd$ = v => !isNum(v) ? '—' : '$' + v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+$('#alView').addEventListener('input', e => {
+  const map = {alAmt:'amt', alFx:'fx', alN:'n', alCap:'cap', alSyms:'syms'}, k = map[e.target.id]; if (!k) return;
+  if (k === 'syms') AL.syms = e.target.value;
+  else { const v = Number(e.target.value); if (e.target.value.trim() === '' || !isFinite(v) || v < 0) return; AL[k] = v }
+  store.set('alloc', AL); alRender();
+});
+$('#alView').addEventListener('change', e => {
+  const map = {alCur:'cur', alFrac:'frac', alSrc:'src', alW:'w'}, k = map[e.target.id]; if (!k) return;
+  AL[k] = e.target.value; store.set('alloc', AL); alRender();
+});
+$('#alTbl').addEventListener('click', e => { const c = e.target.closest('[data-open]'); if (c) openDetail(c.dataset.open) });
+$('#alCsv').onclick = () => {
+  const {rows, cash} = alAllocate();
+  const cell = v => v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const lines = [['代號','名稱','產業','系統評比','權重(%)','目標金額(USD)','股價','股數','實際金額(USD)'],
+    ...rows.map(r => [r.it.symbol, r.it.name, r.it.sector || '', r.it.sysScore ?? '', (r.w*100).toFixed(2), r.target.toFixed(2), r.it.price, r.sh, r.amt.toFixed(2)]),
+    [], ['剩餘現金(USD)', cash.toFixed(2)]];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.map(r => r.map(cell).join(',')).join('\r\n')], {type:'text/csv'}));
+  a.download = `資金配置-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#alRecord').onclick = () => {
+  const {rows} = alAllocate(), buys = rows.filter(r => r.sh > 0);
+  if (!buys.length) return toast('沒有要買進的股票');
+  if (!confirm(`把這份配置記錄成今天以現價買進 ${buys.length} 檔，寫進「我的持股」？\n（只是紀錄，不會真的下單；之後可以在持股頁修改或刪除）`)) return;
+  for (const r of buys) PF.tx.push({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sym:r.it.symbol, side:'buy',
+    date:today(), qty:r.sh, price:r.it.price, fee:0, note:'資金配置'});
+  savePF(); toast(`已記錄 ${buys.length} 筆買進到我的持股`);
+};
 // ---------- boot ----------
 $('#btnUpdown').onclick = () => savePref('updown', PREF.updown === 'us' ? 'tw' : 'us');
 $('#btnTheme').onclick = () => savePref('theme', {auto:'light', light:'dark', dark:'auto'}[PREF.theme]);
