@@ -462,7 +462,7 @@ def fetch_extras(t):
                 dn += act == 'down'
             if len(changes) < RATINGS_KEEP and when:
                 changes.append([when.date().isoformat(), str(r.get('Firm', '')), act, str(r.get('FromGrade', '') or ''),
-                                str(r.get('ToGrade', '') or ''), num(r.get('currentPriceTarget')), num(r.get('priorPriceTarget'))])
+                                str(r.get('ToGrade', '') or ''), num(r.get('currentPriceTarget')) or None, num(r.get('priorPriceTarget')) or None])
         out['upg90'], out['dng90'] = up, dn
     eh = _df(lambda: tk.earnings_history)
     if eh is not None and 'surprisePercent' in eh:

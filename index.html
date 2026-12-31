@@ -569,7 +569,7 @@ const M = {
   risk:{l:'風險分',d:0,dir:-1,h:'0–100，越高風險越大：波動、Beta、回檔、負債、虧損與近期負面新聞'},
   newsSent:{l:'新聞情緒',d:2,dir:1,h:'近 14 天新聞標題：-1 全負面 … +1 全正面'}, newsNeg:{l:'負面新聞',d:0,dir:-1,h:'近 14 天負面標題數'},
   wChg:{l:'加入後漲跌',u:'%',d:1,dir:1,h:'加入觀察時的價格到現在'}, wTarget:{l:'目標買價',u:'$',d:2}, wGap:{l:'距目標價',u:'%',d:1,h:'現價比目標買價高多少；≤0 代表已到價'},
-  sysScore:{l:'系統評比',d:0,dir:1,h:'0–100：分析師共識、目標價空間、品質／價值／成長分、1 年動能、風險、新聞與評等變化加權；≥75 強力買進、≥60 買進、≥45 持有、≥35 減碼、<35 賣出'},
+  sysScore:{l:'系統評比',d:0,dir:1,h:'0–100：分析師共識、目標價空間、品質／價值／成長分、1 年動能、風險、新聞與評等變化加權；≥70 強力買進、≥62 買進、≥50 持有、≥44 減碼、<44 賣出'},
   buyPct:{l:'分析師看好',u:'%',d:0,dir:1,h:'給「強力買進＋買進」的分析師比例'}, analysts:{l:'分析師人數',d:0,dir:1},
   upg90:{l:'近90天調升',d:0,dir:1,h:'近 90 天調升評等的券商數'}, dng90:{l:'近90天調降',d:0,dir:-1,h:'近 90 天調降評等的券商數'},
   tgtLow:{l:'最低目標價',u:'$',d:2}, tgtHigh:{l:'最高目標價',u:'$',d:2},
@@ -579,7 +579,7 @@ const M = {
   epsSurp:{l:'財報驚喜',u:'%',d:1,dir:1,h:'近 4 季 EPS 實際相對預估的平均差距'}, epsBeat:{l:'財報優於預期季數',d:0,dir:1,h:'近 4 季中 EPS 高於預估的季數'},
   earnIn:{l:'距財報',d:0,h:'距下次財報公布的天數'}, govRisk:{l:'治理風險',d:0,dir:-1,h:'ISS 公司治理風險 1（低）–10（高）'},
   volume:{l:'成交量',d:0,dir:1}, avgVol:{l:'3個月均量',d:0}, relVol:{l:'量比',d:2,dir:1,h:'今日成交量 ÷ 3 個月平均量；>1.5 代表放量'},
-  bid:{l:'委買價',u:'$',d:2}, ask:{l:'委賣價',u:'$',d:2}, bidSize:{l:'委買量',d:0}, askSize:{l:'委賣量',d:0},
+  bid:{l:'委買價',u:'$',d:2}, ask:{l:'委賣價',u:'$',d:2}, bidSh:{l:'委買量（股）',d:0}, askSh:{l:'委賣量（股）',d:0},
   bidPct:{l:'買盤比',u:'%',d:0,h:'最佳一檔委買量 ÷（委買量＋委賣量），>50% 代表掛買的比掛賣的多'},
   sValue:{l:'價值分',d:0,dir:1}, sDiv:{l:'股息分',d:0,dir:1}, sGrowth:{l:'成長分',d:0,dir:1}, sQuality:{l:'品質分',d:0,dir:1},
 };
@@ -600,7 +600,7 @@ const COLSETS = {
   '選擇權':['price','iv','vol','ivHv','divYield','beta','fromHigh','r1m'],
   '風險':['price','risk','vol','beta','maxDD','de','newsNeg','newsSent'],
   '評比':['price','chg1d','sysScore','rating','buyPct','upside','upg90','dng90','risk'],
-  '量價':['price','chg1d','volume','relVol','bid','bidSize','ask','askSize','bidPct'],
+  '量價':['price','chg1d','volume','relVol','bid','bidSh','ask','askSh','bidPct'],
   '觀察':['price','chg1d','wTarget','wGap','wChg','risk','newsSent','r1m','fromHigh'],
 };
 const PRESETS = [
@@ -614,7 +614,7 @@ const PRESETS = [
   {id:'etfDiv',name:'ETF：高股息',sub:'殖利率 ≥3%',type:'etf',rules:[['divYield',3,null]],sort:['divYield',-1],cols:'ETF'},
   {id:'optSell',name:'選擇權：賣方',sub:'IV 高於實際波動',type:'all',rules:[['ivHv',1.2,null],['mcap',10,null]],sort:['ivHv',-1],cols:'選擇權'},
   {id:'optBuy',name:'選擇權：買方',sub:'IV 低於實際波動',type:'all',rules:[['ivHv',null,0.85],['mcap',10,null]],sort:['ivHv',1],cols:'選擇權'},
-  {id:'sysBuy',name:'系統評比：買進',sub:'評比 ≥60',type:'stock',rules:[['sysScore',60,null]],sort:['sysScore',-1],cols:'評比'},
+  {id:'sysBuy',name:'系統評比：買進',sub:'評比 ≥62',type:'stock',rules:[['sysScore',62,null]],sort:['sysScore',-1],cols:'評比'},
   {id:'analyst',name:'分析師看好',sub:'看好 ≥70%、空間 ≥10%',type:'stock',rules:[['buyPct',70,null],['upside',10,null],['analysts',10,null]],sort:['buyPct',-1],cols:'評比'},
   {id:'volSpike',name:'爆量',sub:'量比 ≥2',type:'all',rules:[['relVol',2,null]],sort:['relVol',-1],cols:'量價'},
   {id:'lowRisk',name:'低風險',sub:'風險分 ≤30、無負面新聞',type:'stock',rules:[['risk',null,30],['newsNeg',null,0],['mcap',10,null]],sort:['risk',1],cols:'風險'},
@@ -638,7 +638,8 @@ const NEWS_CAT = {legal:'法律／監管', rating:'評等下調', earnings:'財�
 const RISK_DAYS = 14;
 let NEWS = null, newsP = null;
 const loadNews = () => newsP ||= fetch('data/news.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).then(j => NEWS = j.news || {}).catch(() => NEWS = {});
-const rateLbl = v => v >= 75 ? ['sb','強力買進'] : v >= 60 ? ['b','買進'] : v >= 45 ? ['h','持有'] : v >= 35 ? ['r','減碼'] : ['s','賣出'];
+// thresholds set from the first full real-data run: about 2% strong buy, 22% buy, 56% hold, 13% reduce, 6% sell
+const rateLbl = v => v >= 70 ? ['sb','強力買進'] : v >= 62 ? ['b','買進'] : v >= 50 ? ['h','持有'] : v >= 44 ? ['r','減碼'] : ['s','賣出'];
 const compact = v => !isNum(v) ? '—' : v >= 1e9 ? (v/1e9).toFixed(2) + 'B' : v >= 1e6 ? (v/1e6).toFixed(2) + 'M' : v >= 1e4 ? (v/1e3).toFixed(1) + 'K' : Math.round(v).toLocaleString();
 let RATINGS = null, ratingsP = null;
 const loadRatings = () => ratingsP ||= fetch('data/ratings.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).then(j => RATINGS = j.ratings || {}).catch(() => RATINGS = {});
@@ -681,7 +682,7 @@ function fmt(k, v){
   if (!isNum(v)) return '<span class="na">—</span>';
   const m = M[k] || {d:2};
   if (k === 'sysScore'){ const [c, t] = rateLbl(v); return `<span class="rate">${v.toFixed(0)}<span class="rtag ${c}">${t}</span></span>` }
-  if (['volume','avgVol','bidSize','askSize'].includes(k)) return compact(v);
+  if (['volume','avgVol','bidSh','askSh'].includes(k)) return compact(v);
   if (k === 'risk'){ const [c, t] = lvl(v); return `<span class="risk">${v.toFixed(0)}<span class="lvl ${c}">${t}</span></span>` }
   if (k.startsWith('s')) return `<span class="score">${v.toFixed(0)}<span class="bar"><i style="width:${v}%"></i></span></span>`;
   let s = v.toLocaleString('en-US',{minimumFractionDigits:m.d,maximumFractionDigits:m.d});
@@ -700,6 +701,10 @@ function deriveFields(items){
     it.earnIn = it.earnDate ? Math.round((Date.parse(it.earnDate + 'T00:00:00') - today)/864e5) : null;
     if (isNum(it.earnIn) && it.earnIn < 0) it.earnIn = null;
     it.bidPct = isNum(it.bidSize) && isNum(it.askSize) && it.bidSize + it.askSize > 0 ? Math.round(it.bidSize/(it.bidSize + it.askSize)*100) : null;
+    // Yahoo reports US bid/ask sizes in round lots of 100 shares; keep shares for display
+    const lots = isNum(it.bidSize) && isNum(it.askSize) && Math.max(it.bidSize, it.askSize) < 100;
+    it.bidSh = isNum(it.bidSize) ? (lots ? it.bidSize*100 : it.bidSize) : null;
+    it.askSh = isNum(it.askSize) ? (lots ? it.askSize*100 : it.askSize) : null;
   }
 }
 function computeScores(items){
@@ -1013,8 +1018,8 @@ function openDetail(sym){
   const mktBox = grp('市場資料：放空、持股、財報', ['shortPct','shortRatio','shortChg','instPct','insiderPct','insiderNet','epsBeat','epsSurp','earnIn','govRisk']);
   const bookBox = isNum(r.volume) || isNum(r.bid) ? `<h3>成交與委託</h3>
     <dl class="kv">${['volume','avgVol','relVol'].filter(k => r[k] != null).map(k => `<div title="${esc(M[k].h || '')}"><dt>${M[k].l}</dt><dd>${fmt(k, r[k])}</dd></div>`).join('')}</dl>
-    ${isNum(r.bid) || isNum(r.ask) ? `<div class="book"><div><div class="k">委買（最佳一檔）</div><div class="v up">${isNum(r.bid) && r.bid > 0 ? '$' + r.bid.toFixed(2) : '—'} × ${compact(r.bidSize)}</div></div>
-      <div><div class="k">委賣（最佳一檔）</div><div class="v down">${isNum(r.ask) && r.ask > 0 ? '$' + r.ask.toFixed(2) : '—'} × ${compact(r.askSize)}</div></div></div>
+    ${isNum(r.bid) || isNum(r.ask) ? `<div class="book"><div><div class="k">委買（最佳一檔）</div><div class="v up">${isNum(r.bid) && r.bid > 0 ? '$' + r.bid.toFixed(2) : '—'} × ${compact(r.bidSh)} 股</div></div>
+      <div><div class="k">委賣（最佳一檔）</div><div class="v down">${isNum(r.ask) && r.ask > 0 ? '$' + r.ask.toFixed(2) : '—'} × ${compact(r.askSh)} 股</div></div></div>
       ${isNum(r.bidPct) ? `<div class="bbar2" title="買盤比 ${r.bidPct}%"><i style="width:${r.bidPct}%;background:var(--gain)"></i><i style="width:${100 - r.bidPct}%;background:var(--loss)"></i></div>
       <p class="note">買盤比 ${r.bidPct}%：最佳一檔掛買的量${r.bidPct > 55 ? '多於' : r.bidPct < 45 ? '少於' : '接近'}掛賣的量。</p>` : ''}` : ''}
     <p class="note">報價來自 Yahoo，延遲約 15 分鐘${r.quoteT ? `（${new Date(r.quoteT).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'})}）` : ''}。只有最佳一檔委買／委賣（Level 1）；完整的未成交委託簿需要付費的 Level 2 資料。收盤後委買委賣常顯示 0。</p>` : '';
@@ -1054,7 +1059,7 @@ function openDetail(sym){
     const list = RATINGS[r.symbol] || [];
     ul.innerHTML = list.length ? list.map(([d, firm, act, from, to, pt, ppt]) => { const [c, t] = ACT[act] || ['z', act || '—'];
       return `<li><span class="sent ${c}">${t}</span><div><b>${esc(firm)}</b>：${from && from !== to ? `${esc(from)} → ` : ''}${esc(to)}
-        <div class="meta"><span>${esc(d)}</span>${isNum(pt) ? `<span>目標價 ${isNum(ppt) && ppt !== pt ? `$${ppt} → ` : ''}$${pt}</span>` : ''}</div></div></li>` }).join('')
+        <div class="meta"><span>${esc(d)}</span>${pt > 0 ? `<span>目標價 ${ppt > 0 && ppt !== pt ? `$${ppt} → ` : ''}$${pt}</span>` : ''}</div></div></li>` }).join('')
       : '<li class="msg">沒有評等變動紀錄。</li>';
   });
 }
