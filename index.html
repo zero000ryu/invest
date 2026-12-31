@@ -495,7 +495,7 @@ dialog[open]{animation:pop .18s ease-out}
     <label class="fld" id="alFxWrap"><span>匯率（1 美元 = ? 台幣）</span><input id="alFx" inputmode="decimal"></label>
     <label class="fld"><span>股數</span><select id="alFrac"><option value="whole">整股（無條件捨去）</option><option value="frac">零股（小數股，券商需支援）</option></select></label>
     <label class="fld"><span>選股來源</span><select id="alSrc">
-      <option value="sys">系統評比「買進」以上，分數高的優先</option><option value="watch">我的觀察清單</option>
+      <option value="sys">系統評比「買進」以上，分數高的優先</option><option value="buffett">巴菲特風格（巴菲特分 ≥80，分數高的優先）</option><option value="watch">我的觀察清單</option>
       <option value="screen">「股票篩選」目前的結果</option><option value="custom">自己輸入代號</option></select></label>
     <label class="fld"><span>最多幾檔</span><input id="alN" inputmode="numeric"></label>
     <label class="fld"><span>配置方式</span><select id="alW">
@@ -686,6 +686,8 @@ const M = {
   risk:{l:'風險分',d:0,dir:-1,h:'0–100，越高風險越大：波動、Beta、回檔、負債、虧損與近期負面新聞'},
   newsSent:{l:'新聞情緒',d:2,dir:1,h:'近 14 天新聞標題：-1 全負面 … +1 全正面'}, newsNeg:{l:'負面新聞',d:0,dir:-1,h:'近 14 天負面標題數'},
   wChg:{l:'加入後漲跌',u:'%',d:1,dir:1,h:'加入觀察時的價格到現在'}, wTarget:{l:'目標買價',u:'$',d:2}, wGap:{l:'距目標價',u:'%',d:1,h:'現價比目標買價高多少；≤0 代表已到價'},
+  buffScore:{l:'巴菲特分',d:0,dir:1,h:'0–100：依巴菲特公開談過的選股原則（高 ROE、高毛利與淨利、低負債、自由現金流、合理本益比、持續成長、大型穩定）檢查，不是他的實際持股'},
+  buffMos:{l:'安全邊際',u:'%',d:1,dir:1,h:'以自由現金流殖利率 5% 推估的合理價，現價低於合理價多少'},
   sysScore:{l:'系統評比',d:0,dir:1,h:'0–100：分析師共識、目標價空間、品質／價值／成長分、1 年動能、風險、新聞與評等變化加權；≥70 強力買進、≥62 買進、≥50 持有、≥44 減碼、<44 賣出'},
   buyPct:{l:'分析師看好',u:'%',d:0,dir:1,h:'給「強力買進＋買進」的分析師比例'}, analysts:{l:'分析師人數',d:0,dir:1},
   upg90:{l:'近90天調升',d:0,dir:1,h:'近 90 天調升評等的券商數'}, dng90:{l:'近90天調降',d:0,dir:-1,h:'近 90 天調降評等的券商數'},
@@ -716,6 +718,7 @@ const COLSETS = {
   'ETF':['price','sector','mcap','expense','divYield','r1y','r3y','r5y'],
   '選擇權':['price','iv','vol','ivHv','divYield','beta','fromHigh','r1m'],
   '風險':['price','risk','vol','beta','maxDD','de','newsNeg','newsSent'],
+  '巴菲特':['price','buffScore','buffMos','roe','margin','grossMargin','de','fcfYield','pe'],
   '評比':['price','chg1d','sysScore','rating','buyPct','upside','upg90','dng90','risk'],
   '量價':['price','chg1d','volume','relVol','bid','bidSh','ask','askSh','bidPct'],
   '觀察':['price','chg1d','wTarget','wGap','wChg','risk','newsSent','r1m','fromHigh'],
@@ -731,6 +734,7 @@ const PRESETS = [
   {id:'etfDiv',name:'ETF：高股息',sub:'殖利率 ≥3%',type:'etf',rules:[['divYield',3,null]],sort:['divYield',-1],cols:'ETF'},
   {id:'optSell',name:'選擇權：賣方',sub:'IV 高於實際波動',type:'all',rules:[['ivHv',1.2,null],['mcap',10,null]],sort:['ivHv',-1],cols:'選擇權'},
   {id:'optBuy',name:'選擇權：買方',sub:'IV 低於實際波動',type:'all',rules:[['ivHv',null,0.85],['mcap',10,null]],sort:['ivHv',1],cols:'選擇權'},
+  {id:'buffett',name:'巴菲特風格',sub:'高 ROE、護城河、穩定、價格合理',type:'stock',rules:[['buffScore',80,null]],sort:['buffScore',-1],cols:'巴菲特'},
   {id:'sysBuy',name:'系統評比：買進',sub:'評比 ≥62',type:'stock',rules:[['sysScore',62,null]],sort:['sysScore',-1],cols:'評比'},
   {id:'analyst',name:'分析師看好',sub:'看好 ≥70%、空間 ≥10%',type:'stock',rules:[['buyPct',70,null],['upside',10,null],['analysts',10,null]],sort:['buyPct',-1],cols:'評比'},
   {id:'volSpike',name:'爆量',sub:'量比 ≥2',type:'all',rules:[['relVol',2,null]],sort:['relVol',-1],cols:'量價'},
@@ -801,11 +805,12 @@ function fmt(k, v){
   if (k === 'sysScore'){ const [c, t] = rateLbl(v); return `<span class="rate">${v.toFixed(0)}<span class="rtag ${c}">${t}</span></span>` }
   if (['volume','avgVol','bidSh','askSh'].includes(k)) return compact(v);
   if (k === 'risk'){ const [c, t] = lvl(v); return `<span class="risk">${v.toFixed(0)}<span class="lvl ${c}">${t}</span></span>` }
+  if (k === 'buffScore') return `<span class="score">${v.toFixed(0)}<span class="bar"><i style="width:${v}%"></i></span></span>`;
   if (k.startsWith('s')) return `<span class="score">${v.toFixed(0)}<span class="bar"><i style="width:${v}%"></i></span></span>`;
   let s = v.toLocaleString('en-US',{minimumFractionDigits:m.d,maximumFractionDigits:m.d});
   if (m.u === '%') s += '%'; else if (m.u === '$') s = '$' + s; else if (m.u === 'B') s = v >= 1000 ? (v/1000).toFixed(2) + 'T' : s + 'B';
   if (k === 'chg1d') return `<span class="pill ${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}">${v > 0 ? '+' : ''}${v.toFixed(2)}%</span>`;
-  const signed = ['r1m','rYtd','r1y','r3y','r5y','revGrowth','epsGrowth','upside','fromHigh','maxDD','newsSent','wChg','chg1d'].includes(k);
+  const signed = ['r1m','rYtd','r1y','r3y','r5y','revGrowth','epsGrowth','upside','fromHigh','maxDD','newsSent','wChg','chg1d','buffMos'].includes(k);
   return signed ? `<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${s}</span>` : s;
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -855,10 +860,47 @@ function computeScores(items){
       }
     }
     computeRisk(g, group === 'stock' ? '個股' : 'ETF');
-    if (group === 'stock') computeRating(g); else for (const it of g){ it.sysScore = null; it.sysWhy = null }
+    if (group === 'stock'){ computeRating(g); computeBuffett(g) } else for (const it of g){ it.sysScore = null; it.sysWhy = null; it.buffScore = null }
   }
 }
 // System rating: weighted 0-100 blend of the pieces below; each piece also explains itself
+
+// ---------- Buffett-style quality/value checklist (criteria from his public writing; not his holdings) ----------
+// [label, field, test -> 1 pass / .5 close / 0 fail, weight, how the value reads, skip for financials]
+const BUFF = [
+  ['ROE ≥ 15%（替股東賺錢的能力）', 'roe', v => v >= 15 ? 1 : v >= 10 ? .5 : 0, 2, v => v + '%'],
+  ['淨利率 ≥ 15%（獲利能力）', 'margin', v => v >= 15 ? 1 : v >= 10 ? .5 : 0, 1.5, v => v + '%'],
+  ['毛利率 ≥ 40%（定價能力、護城河）', 'grossMargin', v => v >= 40 ? 1 : v >= 30 ? .5 : 0, 1.5, v => v + '%'],
+  ['負債權益比 ≤ 0.5（低負債）', 'de', v => v >= 0 && v <= .5 ? 1 : v >= 0 && v <= 1 ? .5 : 0, 1.5, v => v, true],
+  ['自由現金流殖利率 ≥ 4%（真正賺到現金）', 'fcfYield', v => v >= 4 ? 1 : v >= 2.5 ? .5 : 0, 1.5, v => v + '%'],
+  ['本益比 0–25（價格合理）', 'pe', v => v > 0 && v <= 25 ? 1 : v > 0 && v <= 35 ? .5 : 0, 1, v => v],
+  ['營收、盈餘都在成長', 'growthBoth', v => v >= 1 ? 1 : v >= .5 ? .5 : 0, 1, v => v >= 1 ? '都成長' : v >= .5 ? '一項成長' : '都衰退'],
+  ['市值 ≥ 100 億美元（大型穩定）', 'mcap', v => v >= 10 ? 1 : v >= 5 ? .5 : 0, .5, v => '$' + v + 'B'],
+  ['流動比率 ≥ 1（短期償債能力）', 'currentRatio', v => v >= 1 ? 1 : v >= .8 ? .5 : 0, .5, v => v, true],
+  ['5 年年化報酬為正（長期紀錄）', 'r5y', v => v > 0 ? 1 : v > -3 ? .5 : 0, .5, v => (v > 0 ? '+' : '') + v + '%'],
+  // a snapshot cannot show a decade of steady earnings; stable prices are the closest proxy for a predictable business
+  ['年化波動 ≤ 30%（經營穩定、好預測）', 'vol', v => v <= 30 ? 1 : v <= 40 ? .5 : 0, 2, v => v + '%'],
+  ['5 年最大回檔 ≤ 35%（撐得過景氣循環）', 'maxDD', v => -v <= 35 ? 1 : -v <= 50 ? .5 : 0, 1.5, v => v + '%'],
+];
+function computeBuffett(g){
+  for (const it of g){
+    const fin = /金融/.test(it.sector || '');
+    it.growthBoth = isNum(it.revGrowth) && isNum(it.epsGrowth) ? (it.revGrowth >= 0) + (it.epsGrowth >= 0)*1 > 1 ? 1 : (it.revGrowth >= 0 || it.epsGrowth >= 0) ? .5 : 0 : null;
+    const checks = [];
+    let sum = 0, w = 0;
+    for (const [label, k, test, wt, show, skipFin] of BUFF){
+      if (skipFin && fin){ checks.push([label, null, '金融業不適用']); continue }
+      const v = it[k];
+      if (!isNum(v)){ checks.push([label, null, '無資料']); continue }
+      const c = test(v); sum += c*wt; w += wt; checks.push([label, c, show(v)]);
+    }
+    it.buffScore = checks.filter(c => c[1] != null).length >= 8 ? Math.round(sum/w*100) : null;
+    // fair value if the price gave a 5% free-cash-flow yield; margin of safety = how far the price sits below it
+    it.buffFair = isNum(it.fcfYield) && it.fcfYield > 0 && isNum(it.price) ? Math.round(it.price*it.fcfYield/5*100)/100 : null;
+    it.buffMos = it.buffFair ? Math.round((1 - it.price/it.buffFair)*1000)/10 : null;
+    it.buffChecks = checks;
+  }
+}
 function computeRating(g){
   const r1 = g.map(x => x.r1y).filter(isNum).sort((a, b) => a - b);
   const pr = v => { let lo = 0, hi = r1.length; while (lo < hi){ const m = (lo+hi)>>1; if (r1[m] < v) lo = m+1; else hi = m } return r1.length > 1 ? lo/(r1.length-1)*100 : 50 };
@@ -1132,6 +1174,11 @@ function openDetail(sym){
       ['近 90 天調升／調降', isNum(r.upg90) ? `${r.upg90}／${r.dng90 ?? 0}` : null], ['目標價空間', isNum(r.upside) ? fmt('upside', r.upside) : null]]
       .filter(x => x[1] != null).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <p class="note" style="margin:0 0 4px">最近的評等變動</p><ul class="news" id="dlgRatings"><li class="msg">載入中…</li></ul>` : '';
+  const buffBox = r.type === 'stock' && r.buffChecks ? `<h3>巴菲特選股檢查</h3>
+    <div class="riskbox"><div class="big">${isNum(r.buffScore) ? r.buffScore : '—'}<br><span class="lvl ${r.buffScore >= 80 ? 'l' : r.buffScore >= 60 ? 'm' : 'h'}">${r.buffScore >= 80 ? '符合' : r.buffScore >= 60 ? '部分符合' : '不符合'}</span></div>
+      <div><ul class="why" style="list-style:none;padding-left:0">${r.buffChecks.map(([l, c, v]) => `<li><span style="display:inline-block;width:1.4em;color:${c === 1 ? 'var(--good)' : c === 0 ? 'var(--bad)' : c === .5 ? 'var(--warn)' : 'var(--muted)'}">${c === 1 ? '✓' : c === .5 ? '△' : c === 0 ? '✗' : '–'}</span>${esc(l)}：<b>${esc(String(v))}</b></li>`).join('')}</ul>
+      ${r.buffFair ? `<p class="note">以自由現金流殖利率 5% 推估的合理價 $${r.buffFair}，${r.buffMos >= 0 ? `現價低於合理價 ${r.buffMos}%（有安全邊際）` : `現價高於合理價 ${-r.buffMos}%（沒有安全邊際）`}。</p>` : ''}
+      <p class="note">依巴菲特公開談過的選股原則做的檢查，不是他或波克夏的實際持股。</p></div></div>` : '';
   const mktBox = grp('市場資料：放空、持股、財報', ['shortPct','shortRatio','shortChg','instPct','insiderPct','insiderNet','epsBeat','epsSurp','earnIn','govRisk']);
   const bookBox = isNum(r.volume) || isNum(r.bid) ? `<h3>成交與委託</h3>
     <dl class="kv">${['volume','avgVol','relVol'].filter(k => r[k] != null).map(k => `<div title="${esc(M[k].h || '')}"><dt>${M[k].l}</dt><dd>${fmt(k, r[k])}</dd></div>`).join('')}</dl>
@@ -1141,7 +1188,7 @@ function openDetail(sym){
       <p class="note">買盤比 ${r.bidPct}%：最佳一檔掛買的量${r.bidPct > 55 ? '多於' : r.bidPct < 45 ? '少於' : '接近'}掛賣的量。</p>` : ''}` : ''}
     <p class="note">報價來自 Yahoo，延遲約 15 分鐘${r.quoteT ? `（${new Date(r.quoteT).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'})}）` : ''}。只有最佳一檔委買／委賣（Level 1）；完整的未成交委託簿需要付費的 Level 2 資料。收盤後委買委賣常顯示 0。</p>` : '';
   const nsum = isNum(r.newsN) ? `<p class="note">近 ${RISK_DAYS} 天提到這家公司的 ${r.newsN} 則：負面 ${r.newsNeg}、正面 ${r.newsPos ?? 0}${isNum(r.newsSent) ? `，情緒 ${fmt('newsSent', r.newsSent)}` : ''}。正負面是依標題關鍵字判斷，請點開原文確認。</p>` : '';
-  $('#dlgBody').innerHTML = (r.placeholder ? `<p class="note">${esc(r.name)}</p>` : '') + wbox + rateBox + sc + anaBox + bookBox + rbox + mktBox
+  $('#dlgBody').innerHTML = (r.placeholder ? `<p class="note">${esc(r.name)}</p>` : '') + wbox + rateBox + sc + buffBox + anaBox + bookBox + rbox + mktBox
     + `<h3>近期新聞</h3>${nsum}<ul class="news" id="dlgNews"><li class="msg">載入中…</li></ul>`
     + ''
     + grp('價格與規模', ['price','mcap','beta','fromHigh','upside','rating','expense'])
@@ -2140,6 +2187,7 @@ function alPick(){
   const n = Math.max(1, Math.min(100, Math.round(AL.n) || 10));
   let pool;
   if (AL.src === 'sys') pool = DATA.filter(it => ok(it) && it.type === 'stock' && isNum(it.sysScore) && it.sysScore >= 62).sort((a, b) => b.sysScore - a.sysScore);
+  else if (AL.src === 'buffett') pool = DATA.filter(it => ok(it) && it.type === 'stock' && isNum(it.buffScore) && it.buffScore >= 80).sort((a, b) => b.buffScore - a.buffScore || (b.buffMos ?? -99) - (a.buffMos ?? -99));
   else if (AL.src === 'watch') pool = Object.keys(W).map(sy => DATA.find(it => it.symbol === sy)).filter(ok);
   else if (AL.src === 'screen') pool = filtered().filter(ok);
   else { const syms = [...new Set(AL.syms.toUpperCase().split(/[\s,，、;]+/).filter(Boolean))]; pool = syms.map(sy => DATA.find(it => it.symbol === sy)).filter(ok) }
