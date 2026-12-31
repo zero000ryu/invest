@@ -302,6 +302,22 @@ textarea{border:1px solid var(--line);background:var(--paper);border-radius:8px;
 .book .k{font-size:12px;color:var(--muted)} .book .v{font-family:var(--f-mono);font-size:16px}
 .bbar2{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line);margin-top:6px}
 .bbar2 i{display:block;height:100%}
+
+/* 建議合約 */
+.sugg{margin:6px 0 14px}
+.sugg .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.scard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel-2);display:flex;flex-direction:column;gap:6px}
+.scard.top{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.scard .h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.scard .h b{font-family:var(--f-mono);font-size:15px}
+.scard .h .sc{margin-left:auto;font-family:var(--f-mono);font-size:18px;color:var(--accent)}
+.scard .kv2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;font-size:12px}
+.scard .kv2 span{color:var(--muted)} .scard .kv2 em{font-style:normal;font-family:var(--f-mono);color:var(--ink);display:block}
+.scard .chips2{display:flex;gap:4px;flex-wrap:wrap}
+.scard .chips2 i{font-style:normal;font-size:11px;border-radius:6px;padding:1px 6px;background:var(--panel);border:1px solid var(--line)}
+.scard .chips2 i.g{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
+.scard .chips2 i.b{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 @media (max-width:720px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stat .v{font-size:18px}
@@ -528,6 +544,16 @@ dialog[open]{animation:pop .18s ease-out}
 </section>
 <section class="panel" id="oChainP" hidden aria-label="選擇權報價表" style="margin-top:12px">
   <div class="ohead"><h2>報價表</h2><p class="note" id="oChainNote"></p></div>
+  <section class="sugg" aria-label="建議合約">
+    <div class="bar">
+      <b>建議合約</b>
+      <div class="seg" id="oSugSeg" role="group" aria-label="交易方向">
+        <button data-v="bull">看漲：買買權</button><button data-v="bear">看跌：買賣權</button><button data-v="csp">收租：賣賣權</button><button data-v="cc">備兌：賣買權</button>
+      </div>
+    </div>
+    <div class="sgrid" id="oSugList"><p class="note">計算中…</p></div>
+    <p class="hint" id="oSugNote"></p>
+  </section>
   <div class="chainbar">
     <div class="seg" id="oFillSeg" role="group" aria-label="權利金帶入方式">
       <button data-v="mid" title="買價與賣價的平均">中間價</button><button data-v="side" title="買進用賣價、賣出用買價，接近實際成交">實際成交</button>
@@ -1264,6 +1290,7 @@ const OPT = [
 const O = {sym:'', S:100, iv:30, dte:30, r:4, q:0, ev:30, mu:4, mood:'', strat:'covered', legs:[], custom:false, ivSrc:'',
            band:(() => { try { const v = localStorage.getItem('stocks.band2'); return v == null ? 0 : +v } catch { return 0 } })(),
            side:(() => { try { return localStorage.getItem('stocks.side') || (innerWidth < 720 ? 'call' : 'both') } catch { return innerWidth < 720 ? 'call' : 'both' } })(),
+           sugMode:'bull', sugTop:[],
            chain:null, ei:0, fill:(() => { try { return localStorage.getItem('stocks.fill') || 'mid' } catch { return 'mid' } })()};
 // ---- market option chains (data/options/<SYM>.json, Yahoo quotes delayed ~15 min) ----
 const CH = {};
@@ -1615,6 +1642,74 @@ function oChainRender(){
   const wrap = $('#oChain').parentElement, row = $('#oChain tr.atm');
   if (row && (O._chainKey !== O.sym + e.exp + near)){ O._chainKey = O.sym + e.exp + near; wrap.scrollTop = Math.max(0, row.offsetTop - wrap.clientHeight/2) }
 }
+
+// ---------- suggested contracts: scan every expiry and score each listed contract ----------
+const SUG = {
+  bull: {type:'call', side:1, name:'買進買權', dte:[14, 420], delta:.55, dteBest:[45, 180]},
+  bear: {type:'put', side:1, name:'買進賣權', dte:[14, 420], delta:.55, dteBest:[45, 180]},
+  csp:  {type:'put', side:-1, name:'賣出賣權', dte:[7, 75], delta:.25, dteBest:[25, 50]},
+  cc:   {type:'call', side:-1, name:'賣出買權（備兌）', dte:[7, 75], delta:.25, dteBest:[25, 50]},
+};
+const clamp100 = v => Math.max(0, Math.min(100, v));
+function scoreContract(mode, e, r){
+  const m = SUG[mode], [K, bid, ask, last, ivp, oi] = r, dte = dteOf(e.exp);
+  if (!(bid > 0 && ask > 0) || (oi || 0) < 20) return null;
+  const mid = (bid + ask)/2, spread = (ask - bid)/mid;
+  if (spread > .3) return null;
+  const {d, fallback} = chainDelta(m.type, K, ivp, e), ad = Math.abs(d);
+  if (m.side > 0 ? ad < .25 || ad > .85 : ad < .10 || ad > .45) return null; // lottery tickets / premium too thin to bother
+  const iv = fallback || !ivp ? (atmIV(e) || O.iv) : ivp, hv = O.ev || O.iv, ratio = iv/hv;
+  const T = dte/365, sp = Math.max(O.ev, 1)/100, mu = (O.mu - O.q)/100;
+  const cdf = x => x <= 0 ? 0 : ncdf((Math.log(x/O.S) - (mu - sp*sp/2)*T)/(sp*Math.sqrt(T))); // P(S_T < x), your expected volatility and drift
+  const prem = m.side > 0 ? ask : bid; // what you would really pay or receive
+  const be = m.type === 'call' ? K + (m.side > 0 ? prem : -prem) : K - (m.side > 0 ? prem : -prem);
+  const pop = m.side > 0 ? (m.type === 'call' ? 1 - cdf(be) : cdf(be)) : (m.type === 'call' ? cdf(be) : 1 - cdf(be));
+  const [lo, hi] = m.dteBest, P = [];
+  const add = (score, w, good, bad) => P.push([clamp100(score), w, good, bad]);
+  add(100 - Math.abs(ad - m.delta)*(m.side > 0 ? 250 : 400), 1.5, `Delta ${d.toFixed(2)}`, `Delta ${d.toFixed(2)}，離理想值 ${m.side > 0 ? '0.55' : '0.25'} 較遠`);
+  add(dte < lo ? 100 - (lo - dte)/lo*120 : dte > hi ? 100 - (dte - hi)/hi*60 : 100, 1, `${dte} 天到期`, dte < lo ? `只剩 ${dte} 天，時間價值流失快` : `${dte} 天到期，資金占用久`);
+  add(Math.log10(oi)/Math.log10(5000)*100, 1.5, `未平倉 ${oi.toLocaleString()}，流動性佳`, `未平倉只有 ${oi.toLocaleString()}`);
+  add(100 - spread*400, 1, `買賣價差 ${(spread*100).toFixed(1)}%`, `買賣價差 ${(spread*100).toFixed(1)}% 偏大`);
+  if (m.side > 0) add(100 - (ratio - .8)*125, 1, `IV ${iv.toFixed(0)}% 不貴（實際波動 ${hv.toFixed(0)}%）`, `IV ${iv.toFixed(0)}% 偏貴（實際波動 ${hv.toFixed(0)}%）`);
+  else add((ratio - .8)*125, 1, `IV ${iv.toFixed(0)}% 偏高，權利金好收（實際波動 ${hv.toFixed(0)}%）`, `IV ${iv.toFixed(0)}% 不高，權利金少（實際波動 ${hv.toFixed(0)}%）`);
+  if (m.side > 0) add((pop - .2)/.35*100, 1.5, `獲利機率 ${(pop*100).toFixed(0)}%`, `獲利機率只有 ${(pop*100).toFixed(0)}%`);
+  else add((pop - .6)/.35*100, 1.5, `不被履約機率 ${(pop*100).toFixed(0)}%`, `不被履約機率 ${(pop*100).toFixed(0)}%，偏低`);
+  const it = DATA.find(x => x.symbol === O.sym);
+  if (mode === 'bull' && it && isNum(it.target)) add(50 + (it.target/be - 1)*250, .5, `損益兩平 $${be.toFixed(2)} 低於分析師目標價 $${it.target}`, `損益兩平 $${be.toFixed(2)} 高於分析師目標價 $${it.target}`);
+  const yld = m.side < 0 ? prem/(m.type === 'put' ? K : O.S)*365/dte : null;
+  if (yld != null) add(yld/.25*100, 1.5, `年化權利金收益 ${(yld*100).toFixed(1)}%`, `年化權利金收益只有 ${(yld*100).toFixed(1)}%`);
+  const w = P.reduce((a, p) => a + p[1], 0), score = Math.round(P.reduce((a, p) => a + p[0]*p[1], 0)/w);
+  const sorted = [...P].sort((a, b) => (b[0] - 50)*b[1] - (a[0] - 50)*a[1]);
+  return {exp:e.exp, kind:e.kind, dte, K, bid, ask, mid, prem, d, iv, ivFallback:fallback, oi, spread, be, pop, yld, score, type:m.type, side:m.side,
+          pros: sorted.filter(p => p[0] >= 65).slice(0, 4).map(p => p[2]), cons: sorted.filter(p => p[0] < 40).reverse().slice(0, 2).map(p => p[3])};
+}
+let sugToken = 0;
+async function oSuggest(){
+  const box = $('#oSugList'); if (!box) return;
+  for (const b of document.querySelectorAll('#oSugSeg button')) b.setAttribute('aria-pressed', b.dataset.v === O.sugMode);
+  if (!O.chain){ box.innerHTML = ''; return }
+  const token = ++sugToken, m = SUG[O.sugMode];
+  box.innerHTML = '<p class="note">掃描各到期日中…</p>';
+  const ents = O.chain.expiries.filter(e => { const d = dteOf(e.exp); return d >= m.dte[0] && d <= m.dte[1] });
+  await Promise.all(ents.map(loadExpiry));
+  if (token !== sugToken) return;
+  const cands = [];
+  for (const e of ents) if (e.calls) for (const r of e[sideKey(m.type)]){ const c = scoreContract(O.sugMode, e, r); if (c) cands.push(c) }
+  cands.sort((a, b) => b.score - a.score);
+  // at most two per expiry so the list spans dates
+  const per = {}, top = [];
+  for (const c of cands){ if ((per[c.exp] = (per[c.exp] || 0) + 1) > 2) continue; top.push(c); if (top.length === 6) break }
+  O.sugTop = top;
+  $('#oSugNote').textContent = `從 ${ents.length} 個到期日、${cands.length} 個合格合約中挑出（排除未平倉 <20、沒有買賣價、價差 >30%，以及${m.side > 0 ? ' Delta 不在 0.25–0.85' : ' Delta 不在 0.10–0.45'} 的合約）。${m.side > 0 ? '買方' : '賣方'}權利金用${m.side > 0 ? '賣價' : '買價'}計算；獲利機率用「你預期的波動」${O.ev}% 與年漲幅 ${O.mu}% 估計。這是依規則排序的參考，不是投資建議。`;
+  if (!top.length){ box.innerHTML = '<p class="note">沒有找到符合條件的合約（可能流動性不足）。</p>'; return }
+  const T = t => t === 'call' ? '買權' : '賣權';
+  box.innerHTML = top.map((c, i) => `<div class="scard ${i === 0 ? 'top' : ''}">
+    <div class="h"><b>${c.exp.slice(2).replace(/-/g, '/')} $${c.K} ${T(c.type)}</b><span class="note">${KIND[c.kind] || ''}・${c.dte} 天</span><span class="sc" title="綜合分數 0–100">${c.score}</span></div>
+    <div class="kv2"><div><span>${c.side > 0 ? '買進成本' : '收到權利金'}</span><em>$${c.prem.toFixed(2)}</em></div><div><span>Delta</span><em>${c.d.toFixed(2)}</em></div><div><span>IV</span><em>${c.iv.toFixed(1)}%${c.ivFallback ? '*' : ''}</em></div>
+      <div><span>未平倉</span><em>${c.oi.toLocaleString()}</em></div><div><span>損益兩平</span><em>$${c.be.toFixed(2)}</em></div><div><span>${c.side > 0 ? '獲利機率' : '不被履約'}</span><em>${(c.pop*100).toFixed(0)}%</em></div></div>
+    <div class="chips2">${c.pros.map(x => `<i class="g">${esc(x)}</i>`).join('')}${c.cons.map(x => `<i class="b">${esc(x)}</i>`).join('')}</div>
+    <button class="btn sm" data-sug="${i}">${c.side > 0 ? '買進' : '賣出'}這個合約（加入策略）</button></div>`).join('');
+}
 function oLoadStrategy(id){ const st = OPT.find(s => s.id === id) || OPT[0]; O.strat = st.id; O.custom = false; O.legs = defaultLegs(st) }
 function oLoadSymbol(sym){
   sym = (sym || '').trim().toUpperCase(); O.sym = sym; O.chain = null; O.ei = 0;
@@ -1630,7 +1725,7 @@ function oLoadSymbol(sym){
   fetchChain(sym).then(c => {
     if (O.sym !== sym) return;
     if (!c){ O.ivSrc = (O.ivSrc ? O.ivSrc + ' ' : '') + '這檔目前沒有選擇權報價（不在清單或沒有掛牌選擇權），權利金用理論價。'; if (!$('#optView').hidden) oHint(); return }
-    applyChain(c).then(() => { if (O.sym === sym && !$('#optView').hidden) oRender() });
+    applyChain(c).then(() => { if (O.sym === sym && !$('#optView').hidden){ oRender(); oSuggest() } });
   });
 }
 function setView(v, sym){
@@ -1691,6 +1786,18 @@ $('#oExp').addEventListener('change', e => { const i = +e.target.value; $('#oCha
   setExpiry(i, false).then(() => { if (O.ei === i) oRender() }) });
 $('#oFillSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; O.fill = b.dataset.v;
   try { localStorage.setItem('stocks.fill', O.fill) } catch {} for (const l of O.legs) priceLeg(l); oTable(); oDetail(); oChainRender() });
+$('#oSugSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; O.sugMode = b.dataset.v; oSuggest() });
+$('#oSugList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-sug]'); if (!b) return;
+  const c = O.sugTop[+b.dataset.sug]; if (!c) return;
+  const i = O.chain.expiries.findIndex(x => x.exp === c.exp);
+  await setExpiry(i, false);
+  const legs = O.sugMode === 'cc' ? [{type:'stock', qty:1, K:null, prem:O.S, auto:true}] : [];
+  legs.push({type:c.type, qty:c.side, K:c.K, prem:0, auto:true});
+  O.legs = legs.map(priceLeg); O.custom = true; oRender();
+  toast(`已加入：${c.side > 0 ? '買進' : '賣出'} ${O.sym} ${c.exp} $${c.K} ${c.type === 'call' ? '買權' : '賣權'}`);
+  $('#oDetail').scrollIntoView({behavior:'smooth', block:'start'});
+});
 $('#oSideSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; O.side = b.dataset.v;
   try { localStorage.setItem('stocks.side', O.side) } catch {} oChainRender() });
 $('#oBandSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; O.band = +b.dataset.v;
