@@ -499,6 +499,7 @@ dialog[open]{animation:pop .18s ease-out}
     <label class="fld"><span>單檔上限 %</span><input id="alCap" inputmode="decimal"></label>
     <label class="fld" title="投資金額中拿多少比例配置選擇權，0 代表不配置"><span>選擇權比例 %</span><input id="alOptPct" inputmode="decimal"></label>
     <label class="fld" id="alOptModeWrap"><span>選擇權方式</span><select id="alOptMode"><option value="bull">買買權（看漲，最多賠權利金）</option><option value="csp">賣賣權（收租，需現金擔保）</option></select></label>
+    <label class="fld" id="alOptDteWrap" title="只套用在買買權"><span>到期天數（買方）</span><select class="minDteSel"><option value="14">不限（14 天以上）</option><option value="60">60 天以上（避開短天期）</option><option value="180">半年以上</option><option value="365">一年以上（LEAPS）</option></select></label>
     <label class="fld" id="alOptSortWrap"><span>每檔挑選合約</span><select id="alOptSort"><option value="score">綜合分數最高</option><option value="dbl">翻倍機率最高（買方）</option></select></label>
     <label class="fld wide" id="alSymsWrap"><span>代號（空白或逗號分隔）</span><input id="alSyms" placeholder="AAPL MSFT NVDA VOO" spellcheck="false" style="text-transform:uppercase"></label>
   </div>
@@ -600,6 +601,8 @@ dialog[open]{animation:pop .18s ease-out}
       <div class="seg" id="oSugSeg" role="group" aria-label="交易方向">
         <button data-v="bull">看漲：買買權</button><button data-v="bear">看跌：買賣權</button><button data-v="csp">收租：賣賣權（看漲、高勝率）</button><button data-v="cc">備兌：賣買權</button>
       </div>
+      <label class="note" style="display:inline-flex;gap:6px;align-items:center" title="只套用在買方（買買權、買賣權）">到期天數
+        <select class="minDteSel" aria-label="買方到期天數"><option value="14">不限（14 天以上）</option><option value="60">60 天以上（避開短天期）</option><option value="180">半年以上</option><option value="365">一年以上（LEAPS）</option></select></label>
       <label class="note" style="display:inline-flex;gap:6px;align-items:center">排序
         <select id="oSugSort" aria-label="排序"><option value="score">依綜合分數</option><option value="dbl">依翻倍機率（買方）</option></select></label>
       <label class="note" style="display:inline-flex;gap:6px;align-items:center">最低獲利機率
@@ -1346,7 +1349,7 @@ const OPT = [
 const O = {sym:'', S:100, iv:30, dte:30, r:4, q:0, ev:30, mu:4, mood:'', strat:'covered', legs:[], custom:false, ivSrc:'',
            band:(() => { try { const v = localStorage.getItem('stocks.band2'); return v == null ? 0 : +v } catch { return 0 } })(),
            side:(() => { try { return localStorage.getItem('stocks.side') || (innerWidth < 720 ? 'call' : 'both') } catch { return innerWidth < 720 ? 'call' : 'both' } })(),
-           sugMode:'bull', sugTop:[], sugSort:'score', minPop:(() => { try { return +(localStorage.getItem('stocks.minPop') || 0) } catch { return 0 } })(),
+           sugMode:'bull', sugTop:[], sugSort:'score', minDte:(() => { try { const v = +localStorage.getItem('stocks.minDte'); return [14, 60, 180, 365].includes(v) ? v : 60 } catch { return 60 } })(), minPop:(() => { try { return +(localStorage.getItem('stocks.minPop') || 0) } catch { return 0 } })(),
            chain:null, ei:0, fill:(() => { try { return localStorage.getItem('stocks.fill') || 'mid' } catch { return 'mid' } })()};
 // ---- market option chains (data/options/<SYM>.json, Yahoo quotes delayed ~15 min) ----
 const CH = {};
@@ -1709,6 +1712,14 @@ const SUG = {
   cc:   {type:'call', side:-1, name:'賣出買權（備兌）', dte:[7, 75], delta:.25, dteBest:[25, 50]},
 };
 const clamp100 = v => Math.max(0, Math.min(100, v));
+// buyers: minimum days to expiry chosen by the user (sellers keep their short window)
+const DTE_OPTS = {14:[45, 180], 60:[60, 240], 180:[180, 400], 365:[365, 800]};
+function sugWindow(mode){
+  const m = SUG[mode];
+  if (m.side < 0) return {min:m.dte[0], max:m.dte[1], best:m.dteBest};
+  const min = DTE_OPTS[O.minDte] ? O.minDte : 60;
+  return {min, max: min >= 365 ? 1100 : m.dte[1], best: DTE_OPTS[min]};
+}
 function scoreContract(mode, e, r){
   const m = SUG[mode], [K, bid, ask, last, ivp, oi] = r, dte = dteOf(e.exp);
   if (!(bid > 0 && ask > 0) || (oi || 0) < 20) return null;
@@ -1726,7 +1737,7 @@ function scoreContract(mode, e, r){
   // buyers: chance the contract is worth at least twice what was paid at expiry (a 100% gain)
   const dbl = m.side > 0 ? (m.type === 'call' ? 1 - cdf(K + 2*prem) : (K - 2*prem > 0 ? cdf(K - 2*prem) : 0)) : null;
   const dblAt = m.side > 0 ? (m.type === 'call' ? K + 2*prem : K - 2*prem) : null;
-  const [lo, hi] = m.dteBest, P = [];
+  const [lo, hi] = sugWindow(mode).best, P = [];
   const add = (score, w, good, bad) => P.push([clamp100(score), w, good, bad]);
   add(100 - Math.abs(ad - m.delta)*(m.side > 0 ? 250 : 400), 1.5, `Delta ${d.toFixed(2)}`, `Delta ${d.toFixed(2)}，離理想值 ${m.side > 0 ? '0.55' : '0.25'} 較遠`);
   add(dte < lo ? 100 - (lo - dte)/lo*120 : dte > hi ? 100 - (dte - hi)/hi*60 : 100, 1, `${dte} 天到期`, dte < lo ? `只剩 ${dte} 天，時間價值流失快` : `${dte} 天到期，資金占用久`);
@@ -1752,12 +1763,13 @@ let sugToken = 0;
 async function oSuggest(){
   const box = $('#oSugList'); if (!box) return;
   for (const b of document.querySelectorAll('#oSugSeg button')) b.setAttribute('aria-pressed', b.dataset.v === O.sugMode);
-  $('#oMinPop').value = String(O.minPop);
+  $('#oMinPop').value = String(O.minPop); syncMinDte();
   if (!O.chain){ box.innerHTML = ''; return }
   const token = ++sugToken, m = SUG[O.sugMode];
   box.innerHTML = '<p class="note">掃描各到期日中…</p>';
-  const ents = O.chain.expiries.filter(e => { const d = dteOf(e.exp); return d >= m.dte[0] && d <= m.dte[1] });
-  await Promise.all(ents.map(loadExpiry));
+  const win = sugWindow(O.sugMode);
+  const ents = O.chain.expiries.filter(e => { const d = dteOf(e.exp); return d >= win.min && d <= win.max });
+  await Promise.all(ents.map(e => loadExpiry(e)));
   if (token !== sugToken) return;
   let cands = [];
   for (const e of ents) if (e.calls) for (const r of e[sideKey(m.type)]){ const c = scoreContract(O.sugMode, e, r); if (c) cands.push(c) }
@@ -1769,7 +1781,7 @@ async function oSuggest(){
   const per = {}, top = [];
   for (const c of cands){ if ((per[c.exp] = (per[c.exp] || 0) + 1) > 2) continue; top.push(c); if (top.length === 6) break }
   O.sugTop = top;
-  $('#oSugNote').textContent = `從 ${ents.length} 個到期日、${cands.length} 個合格合約中挑出（排除未平倉 <20、沒有買賣價、價差 >30%，以及${m.side > 0 ? ' Delta 不在 0.25–0.85' : ' Delta 不在 0.10–0.45'} 的合約）。${m.side > 0 ? '買方' : '賣方'}權利金用${m.side > 0 ? '賣價' : '買價'}計算；獲利機率用「你預期的波動」${O.ev}% 與年漲幅 ${O.mu}% 估計。這是依規則排序的參考，不是投資建議。`;
+  $('#oSugNote').textContent = `${m.side > 0 ? `到期 ${win.min} 天以上；` : ''}從 ${ents.length} 個到期日、${cands.length} 個合格合約中挑出（排除未平倉 <20、沒有買賣價、價差 >30%，以及${m.side > 0 ? ' Delta 不在 0.25–0.85' : ' Delta 不在 0.10–0.45'} 的合約）。${m.side > 0 ? '買方' : '賣方'}權利金用${m.side > 0 ? '賣價' : '買價'}計算；獲利機率用「你預期的波動」${O.ev}% 與年漲幅 ${O.mu}% 估計。這是依規則排序的參考，不是投資建議。`;
   if (!top.length){
     box.innerHTML = minPop && all ? `<p class="note">沒有獲利機率 ≥ ${O.minPop}% 的合約；這個方向最高只有 ${(bestPop*100).toFixed(0)}%。${m.side > 0
       ? '買方要股價漲（跌）過「履約價＋權利金」才賺錢，權利金已經反映預期波動，所以獲利機率通常低於 50%。想要 50% 以上可以改用「收租：賣賣權（看漲、高勝率）」，或在上方「你預期的年漲幅」填入你自己的看法。'
@@ -1870,6 +1882,12 @@ $('#oExp').addEventListener('change', e => { const i = +e.target.value; $('#oCha
   setExpiry(i, false).then(() => { if (O.ei === i) oRender() }) });
 $('#oFillSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; O.fill = b.dataset.v;
   try { localStorage.setItem('stocks.fill', O.fill) } catch {} for (const l of O.legs) priceLeg(l); oTable(); oDetail(); oChainRender() });
+function syncMinDte(){ for (const el of document.querySelectorAll('.minDteSel')) el.value = String(O.minDte) }
+document.addEventListener('change', e => {
+  if (!e.target.classList?.contains('minDteSel')) return;
+  O.minDte = +e.target.value; try { localStorage.setItem('stocks.minDte', O.minDte) } catch {}
+  syncMinDte(); if (!$('#optView').hidden) oSuggest(); if (!$('#alView').hidden) alRender();
+});
 $('#oSugSort').addEventListener('change', e => { O.sugSort = e.target.value; oSuggest() });
 $('#oMinPop').addEventListener('change', e => { O.minPop = +e.target.value; try { localStorage.setItem('stocks.minPop', O.minPop) } catch {} oSuggest() });
 $('#oSugSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; O.sugMode = b.dataset.v; oSuggest() });
@@ -2093,9 +2111,10 @@ function alRender(){
   for (const [id, k] of [['alAmt','amt'],['alFx','fx'],['alN','n'],['alCap','cap'],['alOptPct','optPct']]) if (document.activeElement?.id !== id) $('#'+id).value = AL[k];
   for (const [id, k] of [['alCur','cur'],['alFrac','frac'],['alSrc','src'],['alW','w'],['alOptMode','optMode'],['alOptSort','optSort']]) $('#'+id).value = AL[k];
   $('#alOptModeWrap').hidden = $('#alOptSortWrap').hidden = !(AL.optPct > 0);
+  $('#alOptDteWrap').hidden = !(AL.optPct > 0) || AL.optMode === 'csp';
   if (document.activeElement?.id !== 'alSyms') $('#alSyms').value = AL.syms;
   $('#alFxWrap').hidden = AL.cur !== 'TWD';
-  $('#alSymsWrap').hidden = AL.src !== 'custom';
+  $('#alSymsWrap').hidden = AL.src !== 'custom'; syncMinDte();
   const {usd, rows, cash} = alAllocate(), spent = usd - cash;
   const tw = v => AL.cur === 'TWD' ? `（NT$${Math.round(v*AL.fx).toLocaleString()}）` : '';
   const wavg = k => { let s = 0, t = 0; for (const r of rows) if (isNum(r.it[k]) && r.amt > 0){ s += r.it[k]*r.amt; t += r.amt } return t ? s/t : null };
@@ -2164,7 +2183,7 @@ function withSym(it, chain, fn){
 }
 async function bestContract(it, mode, sortBy){
   const chain = await fetchChain(it.symbol); if (!chain || !chain.expiries) return null;
-  const m = SUG[mode], ents = chain.expiries.filter(e => { const d = dteOf(e.exp); return d >= m.dte[0] && d <= m.dte[1] });
+  const m = SUG[mode], win = sugWindow(mode), ents = chain.expiries.filter(e => { const d = dteOf(e.exp); return d >= win.min && d <= win.max });
   await Promise.all(ents.map(e => loadExpiry(e, it.symbol)));
   return withSym(it, chain, () => {
     const c = [];
