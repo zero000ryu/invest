@@ -42,7 +42,7 @@ jobs:
         with:
           python-version: '3.12'
       - id: run
-        name: Fetch option chains
+        name: Fetch option chains and stock quotes
         run: |
           pip install --quiet yfinance
           MODE="${{ inputs.mode }}"
@@ -51,6 +51,8 @@ jobs:
           fi
           echo "mode=$MODE"
           python scripts/build_options.py --$MODE --workers 4 | tee run.log
+          # stock price, volume and best bid / ask for the page (kept even if this part fails)
+          if ! grep -q 'US market closed' run.log; then python scripts/build_quotes.py --workers 4 || echo "quotes failed"; fi
           if grep -q 'US market closed' run.log; then echo "publish=false" >> "$GITHUB_OUTPUT"; else echo "publish=true" >> "$GITHUB_OUTPUT"; fi
       - name: Publish to the options-data branch (one commit, history does not grow)
         if: steps.run.outputs.publish == 'true'

@@ -278,6 +278,29 @@ textarea{border:1px solid var(--line);background:var(--paper);border-radius:8px;
 .srcb.mkt{background:var(--accent-soft);color:var(--accent)} .srcb.theo{background:var(--panel-2);color:var(--muted)}
 .legs td.th small{display:block;font-size:11px}
 .legswrap{overflow-x:auto;max-width:100%}
+
+/* 系統評比、分析師、委買委賣 */
+.rate{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end}
+.rtag{font-family:var(--f-body);font-size:11.5px;font-weight:500;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.rtag.sb{background:var(--good);color:#fff} .rtag.b{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.rtag.h{background:var(--panel-2);color:var(--muted);border:1px solid var(--line)}
+.rtag.r{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)} .rtag.s{background:var(--bad);color:#fff}
+.why li.pro::marker{content:"✓  ";color:var(--good)} .why li.con::marker{content:"✗  ";color:var(--bad)}
+.cbar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);margin:6px 0 4px}
+.cbar i{display:block;height:100%}
+.clegend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.clegend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:var(--c);vertical-align:-1px}
+.trange{position:relative;height:30px;margin:8px 6px 2px}
+.trange .ln{position:absolute;left:0;right:0;top:13px;height:4px;border-radius:2px;background:var(--line-2)}
+.trange .mk{position:absolute;top:6px;width:2px;height:18px;transform:translateX(-1px)}
+.trange .mk.mean{background:var(--accent)} .trange .mk.now{background:var(--ink)}
+.trange .lb{position:absolute;top:-12px;font-size:11px;font-family:var(--f-mono);transform:translateX(-50%);white-space:nowrap;color:var(--muted)}
+.trange .ends{display:flex;justify-content:space-between;font-size:11px;font-family:var(--f-mono);color:var(--muted);position:absolute;left:0;right:0;top:20px}
+.book{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
+.book>div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel-2)}
+.book .k{font-size:12px;color:var(--muted)} .book .v{font-family:var(--f-mono);font-size:16px}
+.bbar2{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line);margin-top:6px}
+.bbar2 i{display:block;height:100%}
 @media (max-width:720px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stat .v{font-size:18px}
@@ -546,6 +569,18 @@ const M = {
   risk:{l:'風險分',d:0,dir:-1,h:'0–100，越高風險越大：波動、Beta、回檔、負債、虧損與近期負面新聞'},
   newsSent:{l:'新聞情緒',d:2,dir:1,h:'近 14 天新聞標題：-1 全負面 … +1 全正面'}, newsNeg:{l:'負面新聞',d:0,dir:-1,h:'近 14 天負面標題數'},
   wChg:{l:'加入後漲跌',u:'%',d:1,dir:1,h:'加入觀察時的價格到現在'}, wTarget:{l:'目標買價',u:'$',d:2}, wGap:{l:'距目標價',u:'%',d:1,h:'現價比目標買價高多少；≤0 代表已到價'},
+  sysScore:{l:'系統評比',d:0,dir:1,h:'0–100：分析師共識、目標價空間、品質／價值／成長分、1 年動能、風險、新聞與評等變化加權；≥75 強力買進、≥60 買進、≥45 持有、≥35 減碼、<35 賣出'},
+  buyPct:{l:'分析師看好',u:'%',d:0,dir:1,h:'給「強力買進＋買進」的分析師比例'}, analysts:{l:'分析師人數',d:0,dir:1},
+  upg90:{l:'近90天調升',d:0,dir:1,h:'近 90 天調升評等的券商數'}, dng90:{l:'近90天調降',d:0,dir:-1,h:'近 90 天調降評等的券商數'},
+  tgtLow:{l:'最低目標價',u:'$',d:2}, tgtHigh:{l:'最高目標價',u:'$',d:2},
+  shortPct:{l:'放空比例',u:'%',d:1,dir:-1,h:'空單占流通股數'}, shortRatio:{l:'空單回補天數',d:1,h:'空單 ÷ 平均日成交量'},
+  shortChg:{l:'空單月增減',u:'%',d:1,dir:-1}, instPct:{l:'法人持股',u:'%',d:1}, insiderPct:{l:'內部人持股',u:'%',d:1},
+  insiderNet:{l:'內部人淨買賣',u:'%',d:1,dir:1,h:'近 6 個月內部人淨買進（+）或賣出（−）占其持股'},
+  epsSurp:{l:'財報驚喜',u:'%',d:1,dir:1,h:'近 4 季 EPS 實際相對預估的平均差距'}, epsBeat:{l:'財報優於預期季數',d:0,dir:1,h:'近 4 季中 EPS 高於預估的季數'},
+  earnIn:{l:'距財報',d:0,h:'距下次財報公布的天數'}, govRisk:{l:'治理風險',d:0,dir:-1,h:'ISS 公司治理風險 1（低）–10（高）'},
+  volume:{l:'成交量',d:0,dir:1}, avgVol:{l:'3個月均量',d:0}, relVol:{l:'量比',d:2,dir:1,h:'今日成交量 ÷ 3 個月平均量；>1.5 代表放量'},
+  bid:{l:'委買價',u:'$',d:2}, ask:{l:'委賣價',u:'$',d:2}, bidSize:{l:'委買量',d:0}, askSize:{l:'委賣量',d:0},
+  bidPct:{l:'買盤比',u:'%',d:0,h:'最佳一檔委買量 ÷（委買量＋委賣量），>50% 代表掛買的比掛賣的多'},
   sValue:{l:'價值分',d:0,dir:1}, sDiv:{l:'股息分',d:0,dir:1}, sGrowth:{l:'成長分',d:0,dir:1}, sQuality:{l:'品質分',d:0,dir:1},
 };
 const SCORES = {
@@ -564,6 +599,8 @@ const COLSETS = {
   'ETF':['price','sector','mcap','expense','divYield','r1y','r3y','r5y'],
   '選擇權':['price','iv','vol','ivHv','divYield','beta','fromHigh','r1m'],
   '風險':['price','risk','vol','beta','maxDD','de','newsNeg','newsSent'],
+  '評比':['price','chg1d','sysScore','rating','buyPct','upside','upg90','dng90','risk'],
+  '量價':['price','chg1d','volume','relVol','bid','bidSize','ask','askSize','bidPct'],
   '觀察':['price','chg1d','wTarget','wGap','wChg','risk','newsSent','r1m','fromHigh'],
 };
 const PRESETS = [
@@ -577,6 +614,9 @@ const PRESETS = [
   {id:'etfDiv',name:'ETF：高股息',sub:'殖利率 ≥3%',type:'etf',rules:[['divYield',3,null]],sort:['divYield',-1],cols:'ETF'},
   {id:'optSell',name:'選擇權：賣方',sub:'IV 高於實際波動',type:'all',rules:[['ivHv',1.2,null],['mcap',10,null]],sort:['ivHv',-1],cols:'選擇權'},
   {id:'optBuy',name:'選擇權：買方',sub:'IV 低於實際波動',type:'all',rules:[['ivHv',null,0.85],['mcap',10,null]],sort:['ivHv',1],cols:'選擇權'},
+  {id:'sysBuy',name:'系統評比：買進',sub:'評比 ≥60',type:'stock',rules:[['sysScore',60,null]],sort:['sysScore',-1],cols:'評比'},
+  {id:'analyst',name:'分析師看好',sub:'看好 ≥70%、空間 ≥10%',type:'stock',rules:[['buyPct',70,null],['upside',10,null],['analysts',10,null]],sort:['buyPct',-1],cols:'評比'},
+  {id:'volSpike',name:'爆量',sub:'量比 ≥2',type:'all',rules:[['relVol',2,null]],sort:['relVol',-1],cols:'量價'},
   {id:'lowRisk',name:'低風險',sub:'風險分 ≤30、無負面新聞',type:'stock',rules:[['risk',null,30],['newsNeg',null,0],['mcap',10,null]],sort:['risk',1],cols:'風險'},
   {id:'watch',name:'★ 我的觀察',sub:'自選股、目標價、新聞',type:'all',rules:[],sort:['wGap',1],cols:'觀察',watch:true},
 ];
@@ -598,6 +638,11 @@ const NEWS_CAT = {legal:'法律／監管', rating:'評等下調', earnings:'財�
 const RISK_DAYS = 14;
 let NEWS = null, newsP = null;
 const loadNews = () => newsP ||= fetch('data/news.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).then(j => NEWS = j.news || {}).catch(() => NEWS = {});
+const rateLbl = v => v >= 75 ? ['sb','強力買進'] : v >= 60 ? ['b','買進'] : v >= 45 ? ['h','持有'] : v >= 35 ? ['r','減碼'] : ['s','賣出'];
+const compact = v => !isNum(v) ? '—' : v >= 1e9 ? (v/1e9).toFixed(2) + 'B' : v >= 1e6 ? (v/1e6).toFixed(2) + 'M' : v >= 1e4 ? (v/1e3).toFixed(1) + 'K' : Math.round(v).toLocaleString();
+let RATINGS = null, ratingsP = null;
+const loadRatings = () => ratingsP ||= fetch('data/ratings.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).then(j => RATINGS = j.ratings || {}).catch(() => RATINGS = {});
+let INTRA = null; // asOf of the intraday quotes laid over the daily data
 const lvl = v => v < 35 ? ['l','低'] : v < 60 ? ['m','中'] : ['h','高'];
 
 // ---------- look: avatar, market strip, colour and theme switches ----------
@@ -635,6 +680,8 @@ function fmt(k, v){
   if (k === 'sector') return v ? esc(v) : '<span class="na">—</span>';
   if (!isNum(v)) return '<span class="na">—</span>';
   const m = M[k] || {d:2};
+  if (k === 'sysScore'){ const [c, t] = rateLbl(v); return `<span class="rate">${v.toFixed(0)}<span class="rtag ${c}">${t}</span></span>` }
+  if (['volume','avgVol','bidSize','askSize'].includes(k)) return compact(v);
   if (k === 'risk'){ const [c, t] = lvl(v); return `<span class="risk">${v.toFixed(0)}<span class="lvl ${c}">${t}</span></span>` }
   if (k.startsWith('s')) return `<span class="score">${v.toFixed(0)}<span class="bar"><i style="width:${v}%"></i></span></span>`;
   let s = v.toLocaleString('en-US',{minimumFractionDigits:m.d,maximumFractionDigits:m.d});
@@ -647,7 +694,16 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
 
 // ---------- scores: percentile rank inside stocks (ETFs scored only among ETFs) ----------
+function deriveFields(items){
+  const today = new Date(new Date().toDateString());
+  for (const it of items){
+    it.earnIn = it.earnDate ? Math.round((Date.parse(it.earnDate + 'T00:00:00') - today)/864e5) : null;
+    if (isNum(it.earnIn) && it.earnIn < 0) it.earnIn = null;
+    it.bidPct = isNum(it.bidSize) && isNum(it.askSize) && it.bidSize + it.askSize > 0 ? Math.round(it.bidSize/(it.bidSize + it.askSize)*100) : null;
+  }
+}
 function computeScores(items){
+  deriveFields(items);
   for (const it of items){
     it.payoutOk = isNum(it.payout) ? (it.payout <= 0 ? null : -Math.abs(it.payout - 45)) : null; // 30–60% is the comfortable zone
     it.fpeVsPe = isNum(it.pe) && isNum(it.fpe) && it.pe > 0 && it.fpe > 0 ? it.pe / it.fpe : null; // >1 means earnings expected to grow
@@ -677,10 +733,43 @@ function computeScores(items){
       }
     }
     computeRisk(g, group === 'stock' ? '個股' : 'ETF');
+    if (group === 'stock') computeRating(g); else for (const it of g){ it.sysScore = null; it.sysWhy = null }
+  }
+}
+// System rating: weighted 0-100 blend of the pieces below; each piece also explains itself
+function computeRating(g){
+  const r1 = g.map(x => x.r1y).filter(isNum).sort((a, b) => a - b);
+  const pr = v => { let lo = 0, hi = r1.length; while (lo < hi){ const m = (lo+hi)>>1; if (r1[m] < v) lo = m+1; else hi = m } return r1.length > 1 ? lo/(r1.length-1)*100 : 50 };
+  const clamp = v => Math.max(0, Math.min(100, v));
+  for (const it of g){
+    const P = []; // [score, weight, text when good, text when bad]
+    if (isNum(it.rating)){
+      let sc = clamp((5 - it.rating)/4*100); if (isNum(it.buyPct)) sc = (sc + it.buyPct)/2;
+      const d = `評等 ${it.rating}${isNum(it.analysts) ? `，${it.analysts} 位分析師` : ''}${isNum(it.buyPct) ? `，${it.buyPct}% 看好` : ''}`;
+      P.push([sc, 2, `分析師共識偏多（${d}）`, `分析師共識偏保守（${d}）`]);
+    }
+    if (isNum(it.upside)) P.push([clamp((it.upside + 20)/60*100), 1.5, `目標價還有 +${it.upside}% 空間`, it.upside < 0 ? `股價已高於分析師平均目標價（${it.upside}%）` : `目標價空間有限（+${it.upside}%）`]);
+    if (isNum(it.sQuality)) P.push([it.sQuality, 1.5, `品質分 ${it.sQuality}：獲利能力與財務體質佳`, `品質分 ${it.sQuality}：獲利或財務體質偏弱`]);
+    if (isNum(it.sValue)) P.push([it.sValue, 1, `價值分 ${it.sValue}：估值相對便宜`, `價值分 ${it.sValue}：估值偏貴`]);
+    if (isNum(it.sGrowth)) P.push([it.sGrowth, 1, `成長分 ${it.sGrowth}：營收與盈餘成長強`, `成長分 ${it.sGrowth}：成長動能弱`]);
+    if (isNum(it.r1y)) P.push([pr(it.r1y), 1, `1 年報酬 ${it.r1y > 0 ? '+' : ''}${it.r1y}%，動能強`, `1 年報酬 ${it.r1y}%，走勢落後`]);
+    if (isNum(it.risk)) P.push([100 - it.risk, 1.5, `風險分 ${it.risk}，屬低風險`, `風險分 ${it.risk}，風險偏高`]);
+    if (it.newsN >= 2 && isNum(it.newsSent)) P.push([clamp((it.newsSent + 1)*50), .5, `近期新聞偏正面（${it.newsSent}）`, `近期新聞偏負面（${it.newsSent}）`]);
+    if (isNum(it.upg90)){
+      const trend = isNum(it.buyPct) && isNum(it.buyPct3m) ? it.buyPct - it.buyPct3m : 0;
+      const d = `近 90 天調升 ${it.upg90}、調降 ${it.dng90 ?? 0}${trend ? `，看好比例 ${trend > 0 ? '+' : ''}${trend} 個百分點` : ''}`;
+      P.push([clamp(50 + (it.upg90 - (it.dng90 || 0))*15 + trend), .5, `評等往上調（${d}）`, `評等往下調（${d}）`]);
+    }
+    const w = P.reduce((a, p) => a + p[1], 0);
+    if (w < 5){ it.sysScore = null; it.sysWhy = null; continue }
+    it.sysScore = Math.round(P.reduce((a, p) => a + p[0]*p[1], 0)/w);
+    const byImpact = [...P].sort((a, b) => (b[0]-50)*b[1] - (a[0]-50)*a[1]);
+    it.sysWhy = {pro: byImpact.filter(p => p[0] >= 60).slice(0, 3).map(p => p[2]),
+                 con: byImpact.filter(p => p[0] <= 40).reverse().slice(0, 3).map(p => p[3])};
   }
 }
 // [field, weight, +1 when a higher value is riskier]
-const RISK = [['vol',1.5,1],['beta',1,1],['maxDD',1,-1],['de',1,1],['currentRatio',.5,-1],['fromHigh',.5,-1],['newsRisk',1.5,1]];
+const RISK = [['vol',1.5,1],['beta',1,1],['maxDD',1,-1],['de',1,1],['currentRatio',.5,-1],['fromHigh',.5,-1],['newsRisk',1.5,1],['shortPct',.5,1]];
 function computeRisk(g, groupName){
   const sorted = {};
   for (const [k] of RISK) sorted[k] = g.map(it => it[k]).filter(isNum).sort((a,b) => a-b);
@@ -696,7 +785,7 @@ function computeRisk(g, groupName){
         const top = Math.round(p);
         why.push({vol:`年化波動 ${v}%，高於 ${top}% 的${groupName}`, beta:`Beta ${v}，漲跌比大盤劇烈（高於 ${top}% 的${groupName}）`,
           maxDD:`5 年最大回檔 ${v}%`, de: v < 0 ? '股東權益為負' : `負債權益比 ${v}，負債偏高`, currentRatio:`流動比率 ${v}，短期償債能力偏弱`,
-          fromHigh:`距 52 週高點 ${v}%，正處於明顯下跌`}[k]);
+          fromHigh:`距 52 週高點 ${v}%，正處於明顯下跌`, shortPct:`放空比例 ${v}%，空方押注下跌（高於 ${top}% 的${groupName}）`}[k]);
       }
     }
     if (w < total/2){ it.risk = null; it.riskWhy = []; continue }
@@ -902,8 +991,35 @@ function openDetail(sym){
   const rbox = isNum(r.risk) ? `<h3>風險評估</h3><div class="riskbox"><div class="big">${r.risk}<br><span class="lvl ${lvl(r.risk)[0]}">${lvl(r.risk)[1]}風險</span></div>
       <div><div class="note">風險分 0–100：波動、Beta、最大回檔、負債、流動比率、距高點與近期負面新聞，在同類中的百分位加權，再加上虧損、配息過高與法律／財務類新聞的加分。</div>
       <ul class="why">${why.length ? why.map(x => `<li>${esc(x)}</li>`).join('') : '<li>沒有特別突出的風險項目</li>'}</ul></div></div>` : '';
+  const rateBox = isNum(r.sysScore) ? (() => { const [c, t] = rateLbl(r.sysScore), W = r.sysWhy || {pro:[], con:[]};
+    return `<h3>系統評比：是否買進</h3><div class="riskbox"><div class="big">${r.sysScore}<br><span class="rtag ${c}">${t}</span></div>
+      <div><div class="note">綜合分析師共識、目標價空間、品質／價值／成長分、1 年動能、風險分、新聞與評等變化的加權分數（0–100）。這是規則計算的參考，不是投資建議。</div>
+      <ul class="why">${W.pro.map(x => `<li class="pro">${esc(x)}</li>`).join('')}${W.con.map(x => `<li class="con">${esc(x)}</li>`).join('')}${!W.pro.length && !W.con.length ? '<li>各項表現都在中間</li>' : ''}</ul></div></div>` })() : '';
+  const rc = r.recCounts, rcTot = rc ? rc.reduce((a, b) => a + b, 0) : 0;
+  const RC = [['強力買進','var(--good)'],['買進','color-mix(in srgb,var(--good) 55%,transparent)'],['持有','var(--line-2)'],['賣出','color-mix(in srgb,var(--bad) 55%,transparent)'],['強力賣出','var(--bad)']];
+  const tr = isNum(r.tgtLow) && isNum(r.tgtHigh) && r.tgtHigh > r.tgtLow && isNum(r.price) ? (() => {
+    const lo = Math.min(r.tgtLow, r.price), hi = Math.max(r.tgtHigh, r.price), X = v => ((v - lo)/(hi - lo)*100).toFixed(1) + '%';
+    return `<div class="trange"><div class="ln"></div>${isNum(r.target) ? `<div class="mk mean" style="left:${X(r.target)}"></div><div class="lb" style="left:${X(r.target)};color:var(--accent)">平均 $${r.target}</div>` : ''}
+      <div class="mk now" style="left:${X(r.price)}"></div><div class="lb" style="left:${X(r.price)};top:30px;color:var(--ink)">現價 $${r.price.toFixed(2)}</div>
+      <div class="ends"><span>低 $${r.tgtLow}</span><span>高 $${r.tgtHigh}</span></div></div><div style="height:22px"></div>` })() : '';
+  const anaBox = r.type === 'stock' && (rc || isNum(r.rating)) ? `<h3>分析師評價</h3>
+    ${rcTot ? `<div class="cbar">${rc.map((n, i) => n ? `<i style="width:${n/rcTot*100}%;background:${RC[i][1]}" title="${RC[i][0]} ${n}"></i>` : '').join('')}</div>
+      <div class="clegend">${rc.map((n, i) => `<span style="--c:${RC[i][1]}">${RC[i][0]} ${n}</span>`).join('')}</div>` : ''}
+    ${tr ? `<p class="note" style="margin:10px 0 0">分析師目標價區間</p>${tr}` : ''}
+    <dl class="kv">${[['分析師人數', r.analysts], ['平均評等（1 強買–5 賣）', r.rating], ['看好比例', isNum(r.buyPct) ? r.buyPct + '%' + (isNum(r.buyPct3m) ? `（3 個月前 ${r.buyPct3m}%）` : '') : null],
+      ['近 90 天調升／調降', isNum(r.upg90) ? `${r.upg90}／${r.dng90 ?? 0}` : null], ['目標價空間', isNum(r.upside) ? fmt('upside', r.upside) : null]]
+      .filter(x => x[1] != null).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <p class="note" style="margin:0 0 4px">最近的評等變動</p><ul class="news" id="dlgRatings"><li class="msg">載入中…</li></ul>` : '';
+  const mktBox = grp('市場資料：放空、持股、財報', ['shortPct','shortRatio','shortChg','instPct','insiderPct','insiderNet','epsBeat','epsSurp','earnIn','govRisk']);
+  const bookBox = isNum(r.volume) || isNum(r.bid) ? `<h3>成交與委託</h3>
+    <dl class="kv">${['volume','avgVol','relVol'].filter(k => r[k] != null).map(k => `<div title="${esc(M[k].h || '')}"><dt>${M[k].l}</dt><dd>${fmt(k, r[k])}</dd></div>`).join('')}</dl>
+    ${isNum(r.bid) || isNum(r.ask) ? `<div class="book"><div><div class="k">委買（最佳一檔）</div><div class="v up">${isNum(r.bid) && r.bid > 0 ? '$' + r.bid.toFixed(2) : '—'} × ${compact(r.bidSize)}</div></div>
+      <div><div class="k">委賣（最佳一檔）</div><div class="v down">${isNum(r.ask) && r.ask > 0 ? '$' + r.ask.toFixed(2) : '—'} × ${compact(r.askSize)}</div></div></div>
+      ${isNum(r.bidPct) ? `<div class="bbar2" title="買盤比 ${r.bidPct}%"><i style="width:${r.bidPct}%;background:var(--gain)"></i><i style="width:${100 - r.bidPct}%;background:var(--loss)"></i></div>
+      <p class="note">買盤比 ${r.bidPct}%：最佳一檔掛買的量${r.bidPct > 55 ? '多於' : r.bidPct < 45 ? '少於' : '接近'}掛賣的量。</p>` : ''}` : ''}
+    <p class="note">報價來自 Yahoo，延遲約 15 分鐘${r.quoteT ? `（${new Date(r.quoteT).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'})}）` : ''}。只有最佳一檔委買／委賣（Level 1）；完整的未成交委託簿需要付費的 Level 2 資料。收盤後委買委賣常顯示 0。</p>` : '';
   const nsum = isNum(r.newsN) ? `<p class="note">近 ${RISK_DAYS} 天提到這家公司的 ${r.newsN} 則：負面 ${r.newsNeg}、正面 ${r.newsPos ?? 0}${isNum(r.newsSent) ? `，情緒 ${fmt('newsSent', r.newsSent)}` : ''}。正負面是依標題關鍵字判斷，請點開原文確認。</p>` : '';
-  $('#dlgBody').innerHTML = (r.placeholder ? `<p class="note">${esc(r.name)}</p>` : '') + wbox + sc + rbox
+  $('#dlgBody').innerHTML = (r.placeholder ? `<p class="note">${esc(r.name)}</p>` : '') + wbox + rateBox + sc + anaBox + bookBox + rbox + mktBox
     + `<h3>近期新聞</h3>${nsum}<ul class="news" id="dlgNews"><li class="msg">載入中…</li></ul>`
     + ''
     + grp('價格與規模', ['price','mcap','beta','fromHigh','upside','rating','expense'])
@@ -917,12 +1033,29 @@ function openDetail(sym){
         ${r.type==='stock'?`<a class="btn sm" href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&ticker=${y}&type=10-K" target="_blank" rel="noopener">SEC 年報</a>`:''}
         <a class="btn sm" href="https://finviz.com/quote.ashx?t=${y}" target="_blank" rel="noopener">Finviz</a>
         <a class="btn sm" href="https://www.tradingview.com/symbols/${y}/" target="_blank" rel="noopener">TradingView</a></div>
+      <h3>各大網站評價</h3><div class="links">
+        ${[['Morningstar', `https://www.morningstar.com/search?query=${y}`], ['Zacks', `https://www.zacks.com/stock/quote/${y}`],
+           ['Seeking Alpha', `https://seekingalpha.com/symbol/${y}`], ['TipRanks', `https://www.tipranks.com/stocks/${y.toLowerCase()}/forecast`],
+           ['MarketBeat', `https://www.marketbeat.com/search/?query=${y}`], ['Nasdaq', `https://www.nasdaq.com/market-activity/${r.type === 'etf' ? 'etf' : 'stocks'}/${y.toLowerCase()}`],
+           ['StockAnalysis', `https://stockanalysis.com/${r.type === 'etf' ? 'etf' : 'stocks'}/${y.toLowerCase()}/`]]
+          .map(([n, u]) => `<a class="btn sm" href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
+      <p class="note">這些網站的評等（例如 Morningstar 星等與合理價、Zacks Rank、Seeking Alpha Quant）需要訂閱，條款也不允許程式自動抓取，所以提供連結，點開即可對照。</p>
       <p class="note">資料日期：${esc(r.asOf || '—')}${(r.indexes||[]).length ? ' · 成分：' + r.indexes.map(esc).join('、') : ''}</p>`;
   const d = $('#dlg'); if (!d.open) d.showModal();
   loadNews().then(() => {
     if ($('#dlg').dataset.sym !== r.symbol) return;
     const list = NEWS[r.symbol] || [];
     const ul = $('#dlgNews'); if (ul) ul.innerHTML = list.length ? list.map(n => newsLi(n)).join('') : '<li class="msg">最近 30 天沒有抓到這檔的新聞。</li>';
+  });
+  if (anaBox) loadRatings().then(() => {
+    if ($('#dlg').dataset.sym !== r.symbol) return;
+    const ul = $('#dlgRatings'); if (!ul) return;
+    const ACT = {up:['p','調升'], down:['n','調降'], init:['z','首次評等'], main:['z','維持'], reit:['z','重申']};
+    const list = RATINGS[r.symbol] || [];
+    ul.innerHTML = list.length ? list.map(([d, firm, act, from, to, pt, ppt]) => { const [c, t] = ACT[act] || ['z', act || '—'];
+      return `<li><span class="sent ${c}">${t}</span><div><b>${esc(firm)}</b>：${from && from !== to ? `${esc(from)} → ` : ''}${esc(to)}
+        <div class="meta"><span>${esc(d)}</span>${isNum(pt) ? `<span>目標價 ${isNum(ppt) && ppt !== pt ? `$${ppt} → ` : ''}$${pt}</span>` : ''}</div></div></li>` }).join('')
+      : '<li class="msg">沒有評等變動紀錄。</li>';
   });
 }
 
@@ -974,9 +1107,27 @@ function importRows(text){
     return it;
   }).filter(it => it.symbol);
 }
+function loadQuotes(){
+  return fetch('data/options/quotes.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.quotes || !j.asOf) return;
+    if (META.generatedAt && Date.parse(j.asOf) <= Date.parse(META.generatedAt)) return; // daily data is newer
+    for (const it of DATA){
+      const q = j.quotes[it.symbol]; if (!q) continue;
+      for (const k of ['price','chg1d','volume','relVol','bid','ask','bidSize','askSize']) if (q[k] != null) it[k] = q[k];
+      it.quoteT = q.t || j.asOf;
+      if (isNum(it.target) && isNum(it.price)) it.upside = Math.round((it.target/it.price - 1)*1000)/10;
+    }
+    INTRA = j.asOf;
+    computeScores(DATA); syncWatch(); renderMarket();
+    const t = new Date(j.asOf).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
+    $('#asof').textContent += ` · 盤中報價 ${t}（延遲約 15 分鐘）`;
+    render();
+    if (!$('#pfView').hidden) pfRender();
+  }).catch(() => {});
+}
 function loadItems(items, meta, label){
   DATA = items; META = meta || {};
-  computeScores(DATA); syncWatch(); renderMarket();
+  INTRA = null; computeScores(DATA); syncWatch(); renderMarket();
   const when = META.generatedAt ? new Date(META.generatedAt) : null;
   $('#symList').innerHTML = DATA.map(it => `<option value="${esc(it.symbol)}">${esc(it.name)}</option>`).join('');
   $('#asof').textContent = label || (when ? `資料更新：${when.toLocaleString('zh-TW',{dateStyle:'medium',timeStyle:'short'})}` : '');
@@ -1670,7 +1821,7 @@ applyPrefs();
   S.rules = S.rules.filter(r => M[r[0]]);
   renderPresets(); update();
   fetch('data/stocks.json', {cache:'no-cache'}).then(r => { if (!r.ok) throw new Error(r.status); return r.json() })
-    .then(d => loadItems(d.items || [], d.meta))
+    .then(d => { loadItems(d.items || [], d.meta); return loadQuotes() })
     .catch(() => { $('#asof').textContent = '尚未載入資料'; syncWatch(); renderControls(); render() })
     .finally(route);
 })();

@@ -11,6 +11,9 @@ Data (Yahoo Finance through the yfinance package: pip install yfinance)
   - Ticker.option_chain: at-the-money implied volatility of the expiry nearest 30 days out (iv, ivDte)
   - Ticker.news (Google News RSS when Yahoo has none): recent headlines per ticker, tagged by keyword rules
     as negative / positive and by risk category, written to data/news.json; counts go into stocks.json
+  - Ticker.recommendations / upgrades_downgrades / earnings_history / insider_purchases: analyst consensus counts,
+    rating changes (data/ratings.json), earnings surprises and insider net buying; plus short interest, ownership,
+    governance risk, volume and best bid / ask from Ticker.info
   - yf.download (dividend-adjusted closes, 5 years): 1-month, YTD, 1-year, 3-year and 5-year returns,
     distance from the 52-week high, volatility and max drawdown, computed here the same way for stocks and ETFs
 
@@ -19,7 +22,7 @@ never empties the page.
 
 Usage: python scripts/build_stocks.py [--limit N] [--workers 4] [--only AAPL,MSFT]
 """
-import argparse, concurrent.futures as cf, datetime as dt, email.utils, html, json, math, os, re, sys, time, urllib.parse, urllib.request
+import argparse, concurrent.futures as cf, datetime as dt, email.utils, html, json, math, os, re, sys, threading, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +30,8 @@ DATA = os.path.join(ROOT, 'data')
 OUT = os.path.join(DATA, 'stocks.json')
 EXTRA = os.path.join(DATA, 'stocks-extra.txt')
 NEWS_OUT = os.path.join(DATA, 'news.json')
+RATINGS_OUT = os.path.join(DATA, 'ratings.json')
+RATINGS_KEEP = 12                     # most recent rating changes kept per ticker
 NEWS_DAYS, NEWS_KEEP = 30, 8          # headlines kept per ticker for the page
 RISK_DAYS = 14                        # window that counts toward the risk score
 # Headline keyword rules (English headlines). Negative categories feed the risk score; the page shows their names.
@@ -214,12 +219,44 @@ def pct_auto(v):
     return round(v * 100 if v < 0.01 else v, 3)
 
 
+class Limiter:
+    """Spaces Yahoo requests out across threads; a rate-limit answer pauses every thread for a minute."""
+    def __init__(self, rate):
+        self.gap, self.lock, self.next, self.pause_until = 1 / rate, threading.Lock(), 0.0, 0.0
+
+    def wait(self):
+        with self.lock:
+            start = max(time.monotonic(), self.next, self.pause_until)
+            self.next = start + self.gap
+        time.sleep(max(0, start - time.monotonic()))
+
+    def cool_down(self, seconds=60):
+        with self.lock:
+            self.pause_until = max(self.pause_until, time.monotonic() + seconds)
+
+
+LIMIT = Limiter(8)
+
+
+def yreq(fn):
+    """One paced Yahoo request; waits out rate limits (up to 4 times)."""
+    for attempt in range(5):
+        LIMIT.wait()
+        try:
+            return fn()
+        except Exception as err:
+            if attempt < 4 and ('too many requests' in str(err).lower() or 'rate limit' in str(err).lower()):
+                LIMIT.cool_down()
+                continue
+            raise
+
+
 def fetch_info(t):
     import yfinance as yf
     last = None
     for i in range(3):
         try:
-            info = yf.Ticker(yf_symbol(t)).info or {}
+            info = yreq(lambda: yf.Ticker(yf_symbol(t)).info) or {}
             if info.get('quoteType') or info.get('regularMarketPrice') or info.get('currentPrice'):
                 return info
             last = 'empty info'
@@ -382,10 +419,73 @@ def news_summary(news, t='', name=''):
     }
 
 
+def _df(fn):
+    try:
+        df = yreq(fn)
+        return df if df is not None and len(df) else None
+    except Exception as e:  # analyst extras are a bonus: never fail the ticker over them
+        print(f'  extra: {e}', file=sys.stderr)
+        return None
+
+
+def fetch_extras(t):
+    """Analyst consensus counts, rating changes, earnings surprises, insider net buying (individual stocks only)."""
+    import yfinance as yf
+    tk = yf.Ticker(yf_symbol(t))
+    out, changes = {}, []
+    rec = _df(lambda: tk.recommendations)
+    if rec is not None and 'period' in rec:
+        def counts(period):
+            row = rec[rec['period'] == period]
+            if not len(row):
+                return None
+            r = row.iloc[0]
+            return [int(r.get(k, 0) or 0) for k in ('strongBuy', 'buy', 'hold', 'sell', 'strongSell')]
+        now, ago = counts('0m'), counts('-3m')
+        if now and sum(now):
+            out['recCounts'] = now  # strong buy, buy, hold, sell, strong sell
+            out['buyPct'] = round((now[0] + now[1]) / sum(now) * 100)
+            if ago and sum(ago):
+                out['buyPct3m'] = round((ago[0] + ago[1]) / sum(ago) * 100)
+    ud = _df(lambda: tk.upgrades_downgrades)
+    if ud is not None:
+        ud = ud.reset_index()
+        dcol = next((c for c in ud.columns if 'date' in str(c).lower()), ud.columns[0])
+        ud = ud.sort_values(dcol, ascending=False)
+        cut = dt.datetime.now() - dt.timedelta(days=90)
+        up = dn = 0
+        for _, r in ud.iterrows():
+            when = r[dcol].to_pydatetime().replace(tzinfo=None) if hasattr(r[dcol], 'to_pydatetime') else None
+            act = str(r.get('Action', '')).lower()
+            if when and when >= cut:
+                up += act == 'up'
+                dn += act == 'down'
+            if len(changes) < RATINGS_KEEP and when:
+                changes.append([when.date().isoformat(), str(r.get('Firm', '')), act, str(r.get('FromGrade', '') or ''),
+                                str(r.get('ToGrade', '') or ''), num(r.get('currentPriceTarget')), num(r.get('priorPriceTarget'))])
+        out['upg90'], out['dng90'] = up, dn
+    eh = _df(lambda: tk.earnings_history)
+    if eh is not None and 'surprisePercent' in eh:
+        s = [float(x) for x in eh['surprisePercent'].tail(4) if x == x]
+        if s:
+            out['epsBeat'] = sum(x > 0 for x in s)
+            out['epsQ'] = len(s)
+            out['epsSurp'] = round(sum(s) / len(s) * 100, 1)
+    ip = _df(lambda: tk.insider_purchases)
+    if ip is not None:
+        lab = ip.columns[0]
+        row = ip[ip[lab].astype(str).str.contains('% Net Shares', case=False)]
+        if len(row) and 'Shares' in ip:
+            out['insiderNet'] = num(row.iloc[0]['Shares'], 100, 1)  # % of insider holdings bought (+) or sold (-) in 6 months
+    return out, changes
+
+
 def fetch_all(t, with_news=True):
     info = fetch_info(t)
     price = info.get('currentPrice') or info.get('regularMarketPrice') or info.get('navPrice')
-    return info, fetch_iv(t, price), fetch_news(t) if with_news else None
+    etf = info.get('quoteType') == 'ETF' or t in ETFS
+    extras = ({}, []) if etf else fetch_extras(t)
+    return info, fetch_iv(t, price), fetch_news(t) if with_news else None, extras
 
 
 def record(t, info, meta):
@@ -430,8 +530,24 @@ def record(t, info, meta):
         'rating': num(info.get('recommendationMean'), 1, 1),  # 1 strong buy .. 5 sell
         'analysts': info.get('numberOfAnalystOpinions'),
         'expense': pct_auto(info.get('netExpenseRatio') or info.get('annualReportExpenseRatio')) if etf else None,
+        'tgtLow': num(info.get('targetLowPrice')), 'tgtHigh': num(info.get('targetHighPrice')),
+        'shortPct': num(info.get('shortPercentOfFloat'), 100, 1), 'shortRatio': num(info.get('shortRatio'), 1, 1),
+        'shortChg': (num(info['sharesShort'] / info['sharesShortPriorMonth'] - 1, 100, 1)
+                     if info.get('sharesShort') and info.get('sharesShortPriorMonth') else None),
+        'instPct': num(info.get('heldPercentInstitutions'), 100, 1),
+        'insiderPct': num(info.get('heldPercentInsiders'), 100, 1),
+        'govRisk': info.get('overallRisk'),  # ISS governance risk 1 (low) .. 10 (high)
+        'earnDate': next((dt.datetime.fromtimestamp(info[k], dt.timezone.utc).date().isoformat()
+                          for k in ('earningsTimestampStart', 'earningsTimestamp')
+                          if isinstance(info.get(k), (int, float)) and info[k] > time.time() - 86400), None),
+        'volume': info.get('regularMarketVolume') or info.get('volume'),
+        'avgVol': info.get('averageVolume'), 'avgVol10': info.get('averageDailyVolume10Day'),
+        'bid': num(info.get('bid')), 'ask': num(info.get('ask')),
+        'bidSize': info.get('bidSize'), 'askSize': info.get('askSize'),
         'asOf': dt.date.today().isoformat(),
     }
+    if r['volume'] and r['avgVol']:
+        r['relVol'] = round(r['volume'] / r['avgVol'], 2)
     prev = num(info.get('regularMarketPreviousClose') or info.get('previousClose'))
     if prev and price:
         r['prevClose'] = prev
@@ -518,22 +634,33 @@ def main():
         prev_news = json.load(open(NEWS_OUT, encoding='utf-8')).get('news', {})
     except (OSError, ValueError):
         prev_news = {}
-    news = {}
+    try:
+        prev_ratings = json.load(open(RATINGS_OUT, encoding='utf-8')).get('ratings', {})
+    except (OSError, ValueError):
+        prev_ratings = {}
+    news, ratings = {}, {}
     items, failed = [], []
     with cf.ThreadPoolExecutor(a.workers) as ex:
         futs = {ex.submit(fetch_all, t, not a.no_news): t for t in tickers}
         for n, f in enumerate(cf.as_completed(futs), 1):
             t = futs[f]
             try:
-                info, iv, nw = f.result()
+                info, iv, nw, (extra, changes) = f.result()
                 news[t] = nw if nw is not None else prev_news.get(t, [])  # a failed news fetch keeps yesterday's
-                items.append({**record(t, info, uni[t]), **(iv or {}), **news_summary(news[t], t, info.get('shortName') or info.get('longName') or '')})
+                ratings[t] = changes or prev_ratings.get(t, [])
+                if not extra and t in prev_by:  # keep yesterday's analyst numbers if today's extras failed
+                    extra = {k: prev_by[t][k] for k in ('recCounts', 'buyPct', 'buyPct3m', 'upg90', 'dng90', 'epsBeat',
+                                                       'epsQ', 'epsSurp', 'insiderNet') if k in prev_by[t]}
+                items.append({**record(t, info, uni[t]), **(iv or {}), **extra,
+                              **news_summary(news[t], t, info.get('shortName') or info.get('longName') or '')})
             except Exception as e:
                 failed.append(t)
                 if t in prev_by:  # keep yesterday's numbers rather than lose the row
                     items.append({**prev_by[t], 'indexes': uni[t]['indexes']})
                 if t in prev_news:
                     news[t] = prev_news[t]
+                if t in prev_ratings:
+                    ratings[t] = prev_ratings[t]
                 print(f'  {t}: {e}', file=sys.stderr)
             if n % 50 == 0:
                 print(f'  {n}/{len(tickers)}')
@@ -561,6 +688,11 @@ def main():
         json.dump({'meta': {'generatedAt': out['meta']['generatedAt'], 'days': NEWS_DAYS},
                    'news': {t: n for t, n in sorted(news.items()) if n}}, f, ensure_ascii=False, separators=(',', ':'))
     os.replace(NEWS_OUT + '.tmp', NEWS_OUT)
+    with open(RATINGS_OUT + '.tmp', 'w', encoding='utf-8') as f:
+        json.dump({'meta': {'generatedAt': out['meta']['generatedAt'],
+                            'cols': ['date', 'firm', 'action', 'from', 'to', 'target', 'priorTarget']},
+                   'ratings': {t: r for t, r in sorted(ratings.items()) if r}}, f, ensure_ascii=False, separators=(',', ':'))
+    os.replace(RATINGS_OUT + '.tmp', RATINGS_OUT)
     print(f'wrote {OUT}: {out["meta"]["stocks"]} stocks, {out["meta"]["etfs"]} ETFs, {len(failed)} failed')
 
 
