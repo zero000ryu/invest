@@ -1592,7 +1592,9 @@ function chainDelta(type, K, ivPct, e){
   const atm = (atmIV(e) || O.iv)/100, T = Math.max(dteOf(e.exp), .5)/365;
   let v = ivPct/100, fallback = false;
   if (!(v > 0) || v > atm*2.5 || v < atm*.4){ v = atm; fallback = true }
-  return {d: bs(type, O.S, K, T, O.r/100, O.q/100, v).delta, fallback};
+  const g = bs(type, O.S, K, T, O.r/100, O.q/100, v);
+  // per share: delta, gamma (delta change per $1), theta (value change per day), vega (per 1 IV point)
+  return {d: g.delta, gamma: g.gamma, theta: g.theta, vega: g.vega, fallback};
 }
 function oChainRender(){
   const e = curExp(), panel = $('#oChainP');
@@ -1656,7 +1658,7 @@ function scoreContract(mode, e, r){
   if (!(bid > 0 && ask > 0) || (oi || 0) < 20) return null;
   const mid = (bid + ask)/2, spread = (ask - bid)/mid;
   if (spread > .3) return null;
-  const {d, fallback} = chainDelta(m.type, K, ivp, e), ad = Math.abs(d);
+  const {d, gamma, theta, fallback} = chainDelta(m.type, K, ivp, e), ad = Math.abs(d);
   if (m.side > 0 ? ad < .25 || ad > .85 : ad < .10 || ad > .45) return null; // lottery tickets / premium too thin to bother
   const iv = fallback || !ivp ? (atmIV(e) || O.iv) : ivp, hv = O.ev || O.iv, ratio = iv/hv;
   const T = dte/365, sp = Math.max(O.ev, 1)/100, mu = (O.mu - O.q)/100;
@@ -1672,6 +1674,9 @@ function scoreContract(mode, e, r){
   add(100 - spread*400, 1, `買賣價差 ${(spread*100).toFixed(1)}%`, `買賣價差 ${(spread*100).toFixed(1)}% 偏大`);
   if (m.side > 0) add(100 - (ratio - .8)*125, 1, `IV ${iv.toFixed(0)}% 不貴（實際波動 ${hv.toFixed(0)}%）`, `IV ${iv.toFixed(0)}% 偏貴（實際波動 ${hv.toFixed(0)}%）`);
   else add((ratio - .8)*125, 1, `IV ${iv.toFixed(0)}% 偏高，權利金好收（實際波動 ${hv.toFixed(0)}%）`, `IV ${iv.toFixed(0)}% 不高，權利金少（實際波動 ${hv.toFixed(0)}%）`);
+  const decay = Math.abs(theta)/((bid + ask)/2); // share of the premium lost per day
+  if (m.side > 0) add(100 - (decay - .003)/.015*100, .75, `每天時間價值流失 ${(decay*100).toFixed(2)}%，慢`, `每天時間價值流失 ${(decay*100).toFixed(2)}%，快`);
+  else add((decay - .003)/.02*100, .5, `每天賺時間價值 ${(decay*100).toFixed(2)}%`, `時間價值每天只流失 ${(decay*100).toFixed(2)}%，賺得慢`);
   if (m.side > 0) add((pop - .2)/.35*100, 1.5, `獲利機率 ${(pop*100).toFixed(0)}%`, `獲利機率只有 ${(pop*100).toFixed(0)}%`);
   else add((pop - .6)/.35*100, 1.5, `不被履約機率 ${(pop*100).toFixed(0)}%`, `不被履約機率 ${(pop*100).toFixed(0)}%，偏低`);
   const it = DATA.find(x => x.symbol === O.sym);
@@ -1680,7 +1685,7 @@ function scoreContract(mode, e, r){
   if (yld != null) add(yld/.25*100, 1.5, `年化權利金收益 ${(yld*100).toFixed(1)}%`, `年化權利金收益只有 ${(yld*100).toFixed(1)}%`);
   const w = P.reduce((a, p) => a + p[1], 0), score = Math.round(P.reduce((a, p) => a + p[0]*p[1], 0)/w);
   const sorted = [...P].sort((a, b) => (b[0] - 50)*b[1] - (a[0] - 50)*a[1]);
-  return {exp:e.exp, kind:e.kind, dte, K, bid, ask, mid, prem, d, iv, ivFallback:fallback, oi, spread, be, pop, yld, score, type:m.type, side:m.side,
+  return {exp:e.exp, kind:e.kind, dte, K, bid, ask, mid, prem, d, gamma, theta, decay, iv, ivFallback:fallback, oi, spread, be, pop, yld, score, type:m.type, side:m.side,
           pros: sorted.filter(p => p[0] >= 65).slice(0, 4).map(p => p[2]), cons: sorted.filter(p => p[0] < 40).reverse().slice(0, 2).map(p => p[3])};
 }
 let sugToken = 0;
@@ -1706,6 +1711,9 @@ async function oSuggest(){
   box.innerHTML = top.map((c, i) => `<div class="scard ${i === 0 ? 'top' : ''}">
     <div class="h"><b>${c.exp.slice(2).replace(/-/g, '/')} $${c.K} ${T(c.type)}</b><span class="note">${KIND[c.kind] || ''}・${c.dte} 天</span><span class="sc" title="綜合分數 0–100">${c.score}</span></div>
     <div class="kv2"><div><span>${c.side > 0 ? '買進成本' : '收到權利金'}</span><em>$${c.prem.toFixed(2)}</em></div><div><span>Delta</span><em>${c.d.toFixed(2)}</em></div><div><span>IV</span><em>${c.iv.toFixed(1)}%${c.ivFallback ? '*' : ''}</em></div>
+      <div title="股價漲 $1 時 Delta 的變化（每股）"><span>Gamma</span><em>${c.gamma.toFixed(4)}</em></div>
+      <div title="其他不變時，每過一天每口（100 股）的權利金變化"><span>Theta／天</span><em class="${c.theta*c.side < 0 ? 'down' : 'up'}">${c.theta*c.side*100 > 0 ? '+' : '−'}$${Math.abs(c.theta*100).toFixed(2)}</em></div>
+      <div title="每天流失的時間價值占權利金的比例"><span>每日流失</span><em>${(c.decay*100).toFixed(2)}%</em></div>
       <div><span>未平倉</span><em>${c.oi.toLocaleString()}</em></div><div><span>損益兩平</span><em>$${c.be.toFixed(2)}</em></div><div><span>${c.side > 0 ? '獲利機率' : '不被履約'}</span><em>${(c.pop*100).toFixed(0)}%</em></div></div>
     <div class="chips2">${c.pros.map(x => `<i class="g">${esc(x)}</i>`).join('')}${c.cons.map(x => `<i class="b">${esc(x)}</i>`).join('')}</div>
     <button class="btn sm" data-sug="${i}">${c.side > 0 ? '買進' : '賣出'}這個合約（加入策略）</button></div>`).join('');
