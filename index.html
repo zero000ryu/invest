@@ -335,6 +335,19 @@ textarea{border:1px solid var(--line);background:var(--paper);border-radius:8px;
 .goalbox .gh{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-weight:500}
 .goalbox[data-on="0"] .fld{opacity:.45;pointer-events:none}
 @media (max-width:900px){ .goalbox{grid-template-columns:repeat(2,minmax(0,1fr))} }
+
+.bt-head{display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between}
+.bt-head .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.btchart{position:relative;margin:10px 0 4px}
+.btchart svg{display:block;width:100%;height:auto;overflow:visible}
+.btchart .grid line{stroke:var(--line);stroke-width:1}
+.btchart .ax text{fill:var(--muted);font-size:11px;font-family:var(--f-mono)}
+.btchart .lbl{font-size:12px;fill:var(--ink)}
+.btlegend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.btlegend i{display:inline-block;width:18px;height:0;border-top:2px solid var(--c);vertical-align:middle;margin-right:6px}
+.btlegend i.dash{border-top-style:dashed}
+.btchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.btchips span{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-family:var(--f-mono)}
 @media (max-width:720px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stat .v{font-size:18px}
@@ -531,6 +544,17 @@ dialog[open]{animation:pop .18s ease-out}
 <section id="alOptSec" hidden style="margin-top:12px" aria-label="選擇權配置">
   <div class="viewbar"><span class="count" id="alOptNote"></span></div>
   <div class="table-wrap"><table id="alOptTbl" class="ptbl"><thead></thead><tbody></tbody></table></div>
+</section>
+<section class="panel" id="alBt" style="margin-top:12px" aria-label="五年回測">
+  <div class="bt-head">
+    <h3 class="sec" style="margin:0">五年回測：如果 5 年前照這份配置買進</h3>
+    <div class="ctl">
+      <label class="fld"><span>再平衡</span><select id="btReb"><option value="0">買進持有</option><option value="12">每年再平衡</option><option value="3">每季再平衡</option></select></label>
+      <label class="fld"><span>比較基準</span><select id="btBench"><option value="SPY">S&amp;P 500（SPY）</option><option value="QQQ">那斯達克 100（QQQ）</option></select></label>
+      <button class="btn sm primary" id="btRun">開始回測</button>
+    </div>
+  </div>
+  <div id="btOut"><p class="note">用上面這份配置的股票與權重，回頭算過去 5 年的績效並和大盤比較（月資料、股息再投入）。</p></div>
 </section>
 <section class="panel" style="margin-top:12px" aria-label="產業分布">
   <h3 class="sec">產業分布</h3>
@@ -2281,6 +2305,7 @@ function alRender(){
   const list = Object.entries(secs).sort((a, b) => b[1] - a[1]);
   $('#alSecBar').innerHTML = list.map(([k, v], i) => `<i style="width:${v/spent*100}%;background:${SEC_COLORS[i % SEC_COLORS.length]}" title="${esc(k)} ${(v/spent*100).toFixed(1)}%"></i>`).join('');
   alOptRender(rows);
+  if (btShown){ clearTimeout(btRender.t); btRender.t = setTimeout(btRender, 250) }
   $('#alSecLegend').innerHTML = list.map(([k, v], i) => `<span style="--c:${SEC_COLORS[i % SEC_COLORS.length]}">${esc(k)} ${(v/spent*100).toFixed(1)}%</span>`).join('');
 }
 const usd$ = v => !isNum(v) ? '—' : '$' + v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
@@ -2488,6 +2513,126 @@ $('#oRecord').onclick = () => {
   }
   savePF(); toast(`已記錄 ${legs.length} 筆到我的持股`);
 };
+
+// ---------- 5-year backtest of the allocation ----------
+let HIST = null, histP = null, btShown = false;
+const loadHist = () => histP ||= fetch('data/history.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => HIST = j).catch(() => HIST = null);
+function btSeriesStats(v, months){
+  const n = v.length, rets = [];
+  for (let i = 1; i < n; i++) rets.push(v[i]/v[i - 1] - 1);
+  const yrs = (n - 1)/12, total = v[n - 1]/v[0] - 1, cagr = Math.pow(v[n - 1]/v[0], 1/yrs) - 1;
+  const mean = rets.reduce((a, b) => a + b, 0)/rets.length;
+  const vol = Math.sqrt(rets.reduce((a, b) => a + (b - mean)**2, 0)/(rets.length - 1))*Math.sqrt(12);
+  let peak = v[0], mdd = 0, mddAt = 0;
+  for (let i = 0; i < n; i++){ peak = Math.max(peak, v[i]); const d = v[i]/peak - 1; if (d < mdd){ mdd = d; mddAt = i } }
+  const years = {};
+  for (let i = 0; i < n; i++){ const y = months[i].slice(0, 4); (years[y] ||= {first:i, last:i}).last = i }
+  const yr = Object.entries(years).map(([y, o]) => { const base = o.first > 0 ? v[o.first - 1] : v[0]; return [y, v[o.last]/base - 1, o.first === 0 || months[o.last].slice(5) !== '12'] });
+  return {total, cagr, vol, mdd, mddAt, sharpe: vol ? (mean*12 - O.r/100)/vol : null, yr, rets};
+}
+function btCompute(rows, reb, bench){
+  const M = HIST.months, n = M.length, px = HIST.px, list = rows.filter(r => r.w > 0);
+  const last = {}, missing = new Set();
+  let units = {}, cash = 0;
+  const price = (sym, i) => { const p = px[sym]?.[i]; if (p > 0) last[sym] = p; return last[sym] };
+  const alloc = (i, V) => { units = {}; cash = 0;
+    for (const r of list){ const p = px[r.it.symbol]?.[i]; if (p > 0) units[r.it.symbol] = V*r.w/p; else { cash += V*r.w; if (i === 0) missing.add(r.it.symbol) } } };
+  for (const r of list) price(r.it.symbol, 0);
+  alloc(0, 1);
+  const v = [1];
+  for (let i = 1; i < n; i++){
+    let V = cash; for (const sym in units) V += units[sym]*price(sym, i);
+    v.push(V);
+    if (reb && i % reb === 0) alloc(i, V);
+  }
+  const b = px[bench], b0 = b && b.find(x => x > 0), bv = b ? b.map(x => x > 0 ? x/b0 : null) : null;
+  const per = list.map(r => { const a = px[r.it.symbol] || [], f = a.findIndex(x => x > 0), l = a.length - 1 - [...a].reverse().findIndex(x => x > 0);
+    return {sym: r.it.symbol, ret: f >= 0 ? a[l]/a[f] - 1 : null, from: f > 0 ? M[f] : null} }).sort((x, y) => (y.ret ?? -9) - (x.ret ?? -9));
+  return {M, v, bv: bv && bv.every(x => x != null) ? bv : null, missing: [...missing], per};
+}
+function btChart(M, v, bv, amt){
+  const box = $('#btOut .btchart'), W = Math.max(320, box.clientWidth || 700), H = W < 520 ? 220 : 280;
+  const pl = 64, pr = W < 520 ? 12 : 92, pt = 12, pb = 26, n = M.length;
+  const all = v.concat(bv || []).map(x => x*amt), lo = Math.min(...all), hi = Math.max(...all);
+  const step = (() => { const raw = (hi - lo)/4, p = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(m => m*p).find(m => m >= raw) })();
+  const y0 = Math.floor(lo/step)*step, y1 = Math.ceil(hi/step)*step;
+  const X = i => pl + (W - pl - pr)*i/(n - 1), Y = val => pt + (H - pt - pb)*(1 - (val - y0)/(y1 - y0));
+  const path = s => s.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(x*amt).toFixed(1)}`).join('');
+  const money = x => x >= 1e6 ? '$' + (x/1e6).toFixed(x >= 1e7 ? 0 : 1) + 'M' : x >= 1e4 ? '$' + +(x/1e3).toFixed(1) + 'k' : '$' + Math.round(x).toLocaleString();
+  let grid = '', ax = '';
+  for (let g = y0; g <= y1 + 1e-9; g += step){ grid += `<line x1="${pl}" x2="${W - pr}" y1="${Y(g)}" y2="${Y(g)}"/>`; ax += `<text x="${pl - 8}" y="${Y(g) + 4}" text-anchor="end">${money(g)}</text>` }
+  M.forEach((m, i) => { if (m.endsWith('-01') || i === 0) ax += `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : 'middle'}">${i === 0 ? m.replace('-', '/') : m.slice(0, 4)}</text>` });
+  const endLbl = (s, name) => W < 520 ? '' : `<text class="lbl" x="${X(n - 1) + 8}" y="${Y(s[n - 1]*amt) + 4}">${name}</text>`;
+  let lv = Y(v[n - 1]*amt), lb = bv ? Y(bv[n - 1]*amt) : 0;
+  if (bv && Math.abs(lv - lb) < 16){ const mid = (lv + lb)/2, up = lv < lb; lv = mid + (up ? -8 : 8); lb = mid + (up ? 8 : -8) }
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="回測淨值走勢">
+    <g class="grid">${grid}</g><g class="ax">${ax}</g>
+    ${bv ? `<path d="${path(bv)}" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>` : ''}
+    <path d="${path(v)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    ${W < 520 ? '' : `<text class="lbl" x="${X(n - 1) + 8}" y="${lv + 4}">這份配置</text>${bv ? `<text class="lbl" x="${X(n - 1) + 8}" y="${lb + 4}">${esc($('#btBench').value)}</text>` : ''}`}
+    <line class="cross" x1="0" x2="0" y1="${pt}" y2="${H - pb}" stroke="var(--line-2)" stroke-width="1" visibility="hidden"/>
+    <circle class="d1" r="4" fill="var(--accent)" stroke="var(--panel)" stroke-width="2" visibility="hidden"/>
+    ${bv ? `<circle class="d2" r="4" fill="var(--muted)" stroke="var(--panel)" stroke-width="2" visibility="hidden"/>` : ''}
+    <rect x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}" fill="transparent"/></svg><div class="tip" hidden></div>`;
+  const svg = box.querySelector('svg'), tip = box.querySelector('.tip'), show = vis => { for (const el of svg.querySelectorAll('.cross,.d1,.d2')) el.setAttribute('visibility', vis ? 'visible' : 'hidden'); tip.hidden = !vis };
+  svg.addEventListener('pointermove', e => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left)*W/r.width, i = Math.max(0, Math.min(n - 1, Math.round((x - pl)/(W - pl - pr)*(n - 1))));
+    svg.querySelector('.cross').setAttribute('x1', X(i)); svg.querySelector('.cross').setAttribute('x2', X(i));
+    const d1 = svg.querySelector('.d1'); d1.setAttribute('cx', X(i)); d1.setAttribute('cy', Y(v[i]*amt));
+    const d2 = svg.querySelector('.d2'); if (d2){ d2.setAttribute('cx', X(i)); d2.setAttribute('cy', Y(bv[i]*amt)) }
+    tip.innerHTML = `<b>${M[i].replace('-', '/')}</b><br>這份配置 ${usd$(v[i]*amt)}（<span class="${cls(v[i] - 1)}">${pctS((v[i] - 1)*100)}</span>）${bv ? `<br>${esc($('#btBench').value)} ${usd$(bv[i]*amt)}（<span class="${cls(bv[i] - 1)}">${pctS((bv[i] - 1)*100)}</span>）` : ''}`;
+    show(true);
+    const px = X(i)*r.width/W, tw = tip.offsetWidth;
+    tip.style.left = Math.min(Math.max(px + 12, 0), r.width - tw) + 'px'; tip.style.top = '8px';
+    if (px + 12 + tw > r.width) tip.style.left = Math.max(px - tw - 12, 0) + 'px';
+  });
+  svg.addEventListener('pointerleave', () => show(false));
+}
+async function btRender(){
+  btShown = true;
+  const out = $('#btOut');
+  const {rows, usd: amt0} = alAllocate(), list = rows.filter(r => r.w > 0);
+  if (!list.length){ out.innerHTML = '<p class="note">上面沒有可配置的股票，無法回測。</p>'; return }
+  if (!HIST){ out.innerHTML = '<p class="note">載入歷史股價中…</p>'; await loadHist() }
+  if (!HIST || !HIST.months?.length){ out.innerHTML = '<p class="note">還沒有歷史股價資料（每日資料更新後才會產生 data/history.json），請明天再試。</p>'; return }
+  const reb = +$('#btReb').value, bench = $('#btBench').value, amt = amt0 > 0 ? amt0 : 10000;
+  const R = btCompute(rows, reb, bench), S = btSeriesStats(R.v, R.M), B = R.bv ? btSeriesStats(R.bv, R.M) : null;
+  let beat = null; if (B){ let k = 0; S.rets.forEach((x, i) => { if (x > B.rets[i]) k++ }); beat = k/S.rets.length }
+  const pc = x => x == null ? '—' : pctS(x*100), row = (k, a, b, better) => `<tr><td class="l">${k}</td><td>${a}</td><td>${b ?? '—'}</td><td>${better == null ? '' : better ? '<span class="up">✓ 較佳</span>' : ''}</td></tr>`;
+  const tile = (k, v, sub = '', c = '') => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div>${sub ? `<div class="sub" style="font-size:12px;color:var(--muted)">${sub}</div>` : ''}</div>`;
+  const full = st => { const f = st.yr.filter(y => !y[2]); return f.length ? f : st.yr };
+  const yrsB = B ? Object.fromEntries(B.yr.map(([y, r]) => [y, r])) : {};
+  const n = R.M.length;
+  out.innerHTML = `
+    <section class="stats" style="margin-top:10px">
+      ${tile(`${R.M[0].replace('-', '/')} 投入 ${usd$(amt)}`, usd$(R.v[n - 1]*amt), `到 ${R.M[n - 1].replace('-', '/')}，${(n - 1)/12 >= 4.9 ? '約 5 年' : ((n - 1)/12).toFixed(1) + ' 年'}`, cls(R.v[n - 1] - 1))}
+      ${tile('總報酬／年化', `<span class="${cls(S.total)}">${pc(S.total)}</span>`, `年化 ${pc(S.cagr)}${B ? `；${esc(bench)} 年化 ${pc(B.cagr)}` : ''}`)}
+      ${tile('最大回檔', `<span class="down">${pc(S.mdd)}</span>`, `${R.M[S.mddAt].replace('-', '/')} 見底${B ? `；${esc(bench)} ${pc(B.mdd)}` : ''}`)}
+      ${tile('勝過大盤的月份', beat == null ? '—' : (beat*100).toFixed(0) + '%', B ? `超額年化 ${pctS((S.cagr - B.cagr)*100)}` : '')}
+    </section>
+    <div class="btlegend"><span><i style="--c:var(--accent)"></i>這份配置（${reb === 12 ? '每年再平衡' : reb === 3 ? '每季再平衡' : '買進持有'}）</span>${R.bv ? `<span><i class="dash" style="--c:var(--muted)"></i>${esc(bench)}（同金額買進持有）</span>` : ''}</div>
+    <div class="btchart"></div>
+    <div class="table-wrap" style="margin-top:8px"><table class="ptbl"><thead><tr><th class="l">指標</th><th>這份配置</th><th>${esc(bench)}</th><th></th></tr></thead><tbody>
+      ${row('總報酬', pc(S.total), B && pc(B.total), B && S.total > B.total)}
+      ${row('年化報酬', pc(S.cagr), B && pc(B.cagr), B && S.cagr > B.cagr)}
+      ${row('年化波動', pc(S.vol).replace('+', ''), B && pc(B.vol).replace('+', ''), B && S.vol < B.vol)}
+      ${row('最大回檔', pc(S.mdd), B && pc(B.mdd), B && S.mdd > B.mdd)}
+      ${row('夏普值（報酬／風險）', S.sharpe?.toFixed(2) ?? '—', B?.sharpe?.toFixed(2), B && S.sharpe > B.sharpe)}
+      ${row('最好的完整年度', (([y, r]) => `${pc(r)}（${y}）`)(full(S).reduce((a, b) => b[1] > a[1] ? b : a)), B && (([y, r]) => `${pc(r)}（${y}）`)(full(B).reduce((a, b) => b[1] > a[1] ? b : a)))}
+      ${row('最差的完整年度', (([y, r]) => `${pc(r)}（${y}）`)(full(S).reduce((a, b) => b[1] < a[1] ? b : a)), B && (([y, r]) => `${pc(r)}（${y}）`)(full(B).reduce((a, b) => b[1] < a[1] ? b : a)))}
+    </tbody></table></div>
+    <div class="table-wrap" style="margin-top:8px"><table class="ptbl"><thead><tr><th class="l">年度</th><th>這份配置</th><th>${esc(bench)}</th><th>差距</th></tr></thead><tbody>
+      ${S.yr.map(([y, r, part]) => `<tr><td class="l">${y}${part ? ' <small class="muted">（不滿一年）</small>' : ''}</td><td class="${cls(r)}">${pc(r)}</td><td class="${cls(yrsB[y])}">${pc(yrsB[y])}</td><td class="${cls(yrsB[y] == null ? null : r - yrsB[y])}">${yrsB[y] == null ? '—' : pctS((r - yrsB[y])*100)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="note" style="margin-top:8px">個股在這段期間的總報酬：</p>
+    <div class="btchips">${R.per.map(p => `<span class="${cls(p.ret)}">${esc(p.sym)} ${pc(p.ret)}${p.from ? `（${p.from.replace('-', '/')} 起）` : ''}</span>`).join('')}</div>
+    ${R.missing.length ? `<p class="note">${R.missing.map(esc).join('、')} 5 年前還沒上市或沒有資料：在有股價之前，它的權重當作現金（報酬 0）${reb ? '，之後再平衡時才買進' : '，買進持有模式不會再買進'}。</p>` : ''}
+    <p class="note"><b>注意後見之明偏誤：</b>這些股票是用「今天」的資料選出來的（例如系統評比、巴菲特分、過去報酬、波動都已經知道結果），拿去套過去 5 年，成績通常會比真實情況好看，不代表未來能複製。以月底收盤價（含股息再投入）計算，沒有算手續費、稅與匯差；選擇權部分不列入回測。</p>`;
+  btChart(R.M, R.v, R.bv, amt);
+}
+$('#btRun').onclick = btRender;
+for (const id of ['btReb', 'btBench']) $('#' + id).addEventListener('change', () => { if (btShown) btRender() });
+addEventListener('resize', () => { if (btShown && !$('#alView').hidden) { clearTimeout(btRender.t); btRender.t = setTimeout(btRender, 200) } });
 // ---------- boot ----------
 $('#btnUpdown').onclick = () => savePref('updown', PREF.updown === 'us' ? 'tw' : 'us');
 $('#btnTheme').onclick = () => savePref('theme', {auto:'light', light:'dark', dark:'auto'}[PREF.theme]);

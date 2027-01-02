@@ -31,6 +31,8 @@ OUT = os.path.join(DATA, 'stocks.json')
 EXTRA = os.path.join(DATA, 'stocks-extra.txt')
 NEWS_OUT = os.path.join(DATA, 'news.json')
 RATINGS_OUT = os.path.join(DATA, 'ratings.json')
+HISTORY_OUT = os.path.join(DATA, 'history.json')  # month-end adjusted closes for the 5-year backtest
+HISTORY = {}
 RATINGS_KEEP = 12                     # most recent rating changes kept per ticker
 NEWS_DAYS, NEWS_KEEP = 30, 8          # headlines kept per ticker for the page
 RISK_DAYS = 14                        # window that counts toward the risk score
@@ -584,6 +586,8 @@ def add_returns(items):
         s = closes.get(yf_symbol(it['symbol']))
         if s is None or len(s) < 30:
             continue
+        m = s.groupby(s.index.to_period('M')).last()
+        HISTORY[it['symbol']] = {str(k): float(v) for k, v in m.items()}
         last, last_day = float(s.iloc[-1]), s.index[-1].date()
 
         def back(days):
@@ -693,6 +697,16 @@ def main():
                             'cols': ['date', 'firm', 'action', 'from', 'to', 'target', 'priorTarget']},
                    'ratings': {t: r for t, r in sorted(ratings.items()) if r}}, f, ensure_ascii=False, separators=(',', ':'))
     os.replace(RATINGS_OUT + '.tmp', RATINGS_OUT)
+    if len(HISTORY) >= MIN_STOCKS // 2:
+        months = sorted({k for h in HISTORY.values() for k in h})
+        def sig(v):  # 5 significant digits is plenty for monthly returns
+            return float(f'{v:.5g}')
+        with open(HISTORY_OUT + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump({'meta': {'generatedAt': out['meta']['generatedAt'], 'adjusted': True},
+                       'months': months,
+                       'px': {t: [sig(h[k]) if k in h else None for k in months] for t, h in sorted(HISTORY.items())}},
+                      f, separators=(',', ':'))
+        os.replace(HISTORY_OUT + '.tmp', HISTORY_OUT)
     print(f'wrote {OUT}: {out["meta"]["stocks"]} stocks, {out["meta"]["etfs"]} ETFs, {len(failed)} failed')
 
 

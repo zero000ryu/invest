@@ -12,7 +12,7 @@ DEST="${DEST:-/volume1/web/invest}"
 BASE="${BASE:-https://raw.githubusercontent.com/$REPO/$BRANCH}"
 # 如果 repo 改成私人，請建立只有讀取 Contents 權限的 GitHub token，填到 SYNC_GITHUB_TOKEN
 SYNC_GITHUB_TOKEN="${SYNC_GITHUB_TOKEN:-}"
-FILES="index.html data/stocks.json data/news.json"
+FILES="index.html data/stocks.json data/news.json data/history.json"
 LOG="$DEST/sync.log"
 
 mkdir -p "$DEST/data" || { echo "無法建立 $DEST，請確認 Web Station 的 web 共用資料夾存在" >&2; exit 1; }

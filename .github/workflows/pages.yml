@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p _site/data
           cp index.html _site/
-          for f in stocks.json news.json; do if [ -f data/$f ]; then cp data/$f _site/data/; fi; done
+          for f in stocks.json news.json ratings.json history.json; do if [ -f data/$f ]; then cp data/$f _site/data/; fi; done
           touch _site/.nojekyll
           ls -la _site _site/data
       - name: Option chains from the options-data branch (if it exists yet)
